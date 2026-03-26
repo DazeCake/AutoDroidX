@@ -1,4 +1,5 @@
 import com.android.build.gradle.internal.tasks.factory.dependsOn
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -6,9 +7,18 @@ plugins {
     kotlin("kapt")
 }
 
+kotlin {
+    jvmToolchain(21)
+}
+
 android {
     namespace = "com.dazecake.autodroidx"
-    compileSdk = 34
+    compileSdk = 36
+    ndkVersion = "26.1.10909125"
+
+    buildFeatures {
+        buildConfig = true
+    }
 
     packaging {
         jniLibs {
@@ -59,11 +69,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions {
-        jvmTarget = "17"
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 }
 
@@ -106,30 +113,41 @@ tasks.register<Copy>("copyGeneratedCpp") {
 //    }
 }
 
+fun resolveAdbExecutable(): String {
+    val localProperties = Properties()
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use(localProperties::load)
+    }
+
+    val sdkDir = localProperties.getProperty("sdk.dir")
+        ?: System.getenv("ANDROID_SDK_ROOT")
+        ?: System.getenv("ANDROID_HOME")
+        ?: return if (System.getProperty("os.name").startsWith("Windows")) "adb.exe" else "adb"
+
+    val adbName = if (System.getProperty("os.name").startsWith("Windows")) "adb.exe" else "adb"
+    val adb = File(sdkDir, "platform-tools/$adbName")
+    return if (adb.exists()) adb.absolutePath else adbName
+}
+
 tasks.register<Exec>("pushAgent") {
     val s = File.separator
     commandLine(
-        "adb",
+        resolveAdbExecutable(),
         "push",
         "build${s}outputs${s}apk${s}debug${s}agent-debug.apk",
         "/data/local/tmp/autodroidx-agent.jar",
     )
-}.dependsOn("build")
+}.dependsOn("assembleDebug")
 
 tasks.register<Exec>("runAgent") {
     commandLine(
-        "adb",
+        resolveAdbExecutable(),
         "shell",
-        "CLASSPATH=/data/local/tmp/autodroidx-agent.jar",
-        "app_process",
-        "/",
-        "com.dazecake.autodroidx.Main"
+        "rm -rf /data/local/tmp/oat /data/dalvik-cache/*autodroidx-agent* 2>/dev/null || true; CLASSPATH=/data/local/tmp/autodroidx-agent.jar app_process / com.dazecake.autodroidx.Main"
     )
 }.dependsOn("pushAgent")
 
-afterEvaluate {
-    // copy file to source after jenny generate
-    tasks.named("kaptDebugKotlin") {
-        finalizedBy("copyGeneratedCpp")
-    }
+tasks.matching { it.name == "kaptDebugKotlin" }.configureEach {
+    finalizedBy("copyGeneratedCpp")
 }

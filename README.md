@@ -16,6 +16,39 @@ Here is a picture to briefly explain how it works.
 
 ![structure](docs/pic/structure.png)
 
+And here is the same architecture as a Markdown-renderable flowchart:
+
+```mermaid
+flowchart TB
+    subgraph Device
+        App[app_process]
+        Agent[Agent]
+        App <--> Agent
+    end
+
+    subgraph AgentRuntime[ ]
+        JNI[JNI]
+        ScriptLoader[Script-Loader]
+        ScriptX[ScriptX]
+        Agent <--> JNI
+        JNI <--> ScriptLoader
+        ScriptLoader --> ScriptX
+    end
+
+    subgraph Server
+        Manager[Server / Manager]
+        Node1[Agent Instance]
+        Node2[Agent Instance]
+        Node3[Agent Instance]
+        Manager --> Node1
+        Manager --> Node2
+        Manager --> Node3
+    end
+
+    Server -. ADB .-> Agent
+    Agent -. ADB .-> Server
+```
+
 ## Module
 
 ### 🚧 agent

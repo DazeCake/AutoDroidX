@@ -10,12 +10,12 @@
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_com_dazecake_autodroidx_loader_JNI_stringFromJNI(JNIEnv *env, jobject thiz) {
-    std::string hello = "Hello from C++";
-    jenny::LocalRef<jstring> str(env->NewStringUTF("Hello from C call Kt log"));
+Java_com_dazecake_autodroidx_loader_JNI_bootstrap(JNIEnv *env, jobject thiz) {
+    std::string summary = "script-loader prototype ready";
+    jenny::LocalRef<jstring> str(env->NewStringUTF("native bootstrap completed"));
     jennySampleErrorLog(env, "Native error log from C++");
     LogProxy::i(str);
-    return env->NewStringUTF(hello.c_str());
+    return env->NewStringUTF(summary.c_str());
 }
 
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {

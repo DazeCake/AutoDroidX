@@ -6,10 +6,15 @@ import com.dazecake.autodroidx.utils.Log
 
 class JNI {
 
-    external fun stringFromJNI(): String
+    external fun bootstrap(): String
+
+    fun isLoaded(): Boolean = loaded
 
     @SuppressLint("UnsafeDynamicallyLoadedCode")
     companion object {
+        @Volatile
+        private var loaded: Boolean = false
+
         init {
             // dirty hack
             // app_process is not able to load libraries from the apk because it can't set the LD_LIBRARY_PATH
@@ -23,8 +28,10 @@ class JNI {
 
             try {
                 System.load(libPath)
+                loaded = true
             } catch (e: Throwable) {
                 Log.e("Failed to load library:\n\t" + e.message)
+                loaded = false
             }
         }
     }

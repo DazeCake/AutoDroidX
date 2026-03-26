@@ -1,7 +1,9 @@
 package com.dazecake.autodroidx
 
-import android.os.Build
-import com.dazecake.autodroidx.loader.JNI
+import com.dazecake.autodroidx.runtime.AgentExitCode
+import com.dazecake.autodroidx.runtime.BootstrapException
+import com.dazecake.autodroidx.runtime.BootstrapStage
+import com.dazecake.autodroidx.runtime.Bootstrapper
 import com.dazecake.autodroidx.utils.Log
 import com.dazecake.autodroidx.utils.Options
 import kotlin.system.exitProcess
@@ -12,14 +14,34 @@ object Main {
      */
     @JvmStatic
     fun main(args: Array<String>) {
-        var status = 0
+        var exitCode = AgentExitCode.OK
         try {
             init(args)
-        } catch (e: Exception) {
-            e.message?.let { Log.e(it, e) }
-            status = 1
+        } catch (e: IllegalArgumentException) {
+            Log.stage(BootstrapStage.FAILURE, "invalid startup arguments", mapOf(
+                "error" to (e.message ?: e::class.java.simpleName),
+            ))
+            Log.e("Invalid startup arguments", e)
+            exitCode = AgentExitCode.INVALID_ARGUMENT
+        } catch (e: BootstrapException) {
+            Log.stage(BootstrapStage.FAILURE, "agent bootstrap failed", mapOf(
+                "exitCode" to e.exitCode.name,
+                "error" to (e.message ?: e::class.java.simpleName),
+            ))
+            Log.e("Agent bootstrap failed", e)
+            exitCode = e.exitCode
+        } catch (e: Throwable) {
+            Log.stage(BootstrapStage.FAILURE, "unexpected bootstrap failure", mapOf(
+                "error" to (e.message ?: e::class.java.simpleName),
+            ))
+            Log.e("Agent bootstrap failed", e)
+            exitCode = AgentExitCode.BOOTSTRAP_FAILED
         } finally {
-            exitProcess(status)
+            Log.stage(BootstrapStage.SHUTDOWN, "agent process exiting", mapOf(
+                "exitCode" to exitCode.name,
+                "status" to exitCode.code.toString(),
+            ))
+            exitProcess(exitCode.code)
         }
     }
 
@@ -31,16 +53,18 @@ object Main {
                     it
                 )
             }
+            exitProcess(AgentExitCode.UNCAUGHT_EXCEPTION.code)
         }
 
-        val options = Options().paras(args)
-
         Log.disableSystemStreams()
+        Log.stage(BootstrapStage.STARTUP, "agent process created", mapOf(
+            "args" to args.joinToString(" "),
+        ))
+
+        val options = Options().parse(args)
         Log.setLevel(options.logLevel)
 
-        Log.i("Device: [" + Build.MANUFACTURER + "] " + Build.BRAND + " " + Build.MODEL + " (Android " + Build.VERSION.RELEASE + ")")
-
-        Log.i(JNI().stringFromJNI())
+        val result = Bootstrapper().run(options)
+        Log.i("Native bootstrap summary: ${result.nativeSummary}")
     }
 }
-

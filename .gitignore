@@ -7,3 +7,6 @@
 .cxx
 local.properties
 /.idea/
+/.gradle-home/
+/gradle-home/
+/gradle/gradle-daemon-jvm.properties

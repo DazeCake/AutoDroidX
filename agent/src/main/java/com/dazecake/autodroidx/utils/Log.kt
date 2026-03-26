@@ -1,6 +1,7 @@
 package com.dazecake.autodroidx.utils
 
 import android.util.Log
+import com.dazecake.autodroidx.runtime.BootstrapStage
 import io.github.landerlyoung.jenny.NativeProxy
 import java.io.FileDescriptor
 import java.io.FileOutputStream
@@ -108,6 +109,25 @@ object Log {
     fun setLevel(level: Level) {
         Log.i(TAG, "Setting log level to $level")
         threshold = level
+    }
+
+    @JvmStatic
+    fun stage(stage: BootstrapStage, message: String, fields: Map<String, String> = emptyMap()) {
+        val payload = buildString {
+            append("stage=")
+            append(stage.name)
+            append(" message=\"")
+            append(message.replace("\"", "'"))
+            append('"')
+            for ((key, value) in fields) {
+                append(' ')
+                append(key)
+                append("=\"")
+                append(value.replace("\"", "'"))
+                append('"')
+            }
+        }
+        i(payload)
     }
 
 

@@ -42,6 +42,12 @@ public:
     } 
     
 
+    // method: private static void getThreshold$annotations()
+    static void getThreshold$annotations(JNIEnv* env) {
+        assertInited(env);
+        env->CallStaticVoidMethod(getClassInitState().sClazz, getClassInitState().sMethod_getThreshold$annotations_0);
+    }
+
     // method: private static final boolean isEnabled(com.dazecake.autodroidx.utils.Level level)
     static jboolean isEnabled(JNIEnv* env, jobject level) {
         assertInited(env);
@@ -94,6 +100,12 @@ public:
     static void setLevel(JNIEnv* env, jobject level) {
         assertInited(env);
         env->CallStaticVoidMethod(getClassInitState().sClazz, getClassInitState().sMethod_setLevel_0, level);
+    }
+
+    // method: public static final void stage(com.dazecake.autodroidx.runtime.BootstrapStage stage, java.lang.String message, java.util.Map<java.lang.String,java.lang.String> fields)
+    static void stage(JNIEnv* env, jobject stage, jstring message, jobject fields) {
+        assertInited(env);
+        env->CallStaticVoidMethod(getClassInitState().sClazz, getClassInitState().sMethod_stage_0, stage, message, fields);
     }
 
 
@@ -194,6 +206,13 @@ public:
     
 
     // for jni helper
+    // method: private static void getThreshold$annotations()
+    static void getThreshold$annotations() {
+        ::jenny::Env env; assertInited(env.get());
+        env->CallStaticVoidMethod(getClassInitState().sClazz, getClassInitState().sMethod_getThreshold$annotations_0);
+    }
+
+    // for jni helper
     // method: private static final boolean isEnabled(com.dazecake.autodroidx.utils.Level level)
     static jboolean isEnabled(const ::jenny::LocalRef<jobject>& level) {
         ::jenny::Env env; assertInited(env.get());
@@ -254,6 +273,13 @@ public:
     static void setLevel(const ::jenny::LocalRef<jobject>& level) {
         ::jenny::Env env; assertInited(env.get());
         env->CallStaticVoidMethod(getClassInitState().sClazz, getClassInitState().sMethod_setLevel_0, level.get());
+    }
+
+    // for jni helper
+    // method: public static final void stage(com.dazecake.autodroidx.runtime.BootstrapStage stage, java.lang.String message, java.util.Map<java.lang.String,java.lang.String> fields)
+    static void stage(const ::jenny::LocalRef<jobject>& stage, const ::jenny::LocalRef<jstring>& message, const ::jenny::LocalRef<jobject>& fields) {
+        ::jenny::Env env; assertInited(env.get());
+        env->CallStaticVoidMethod(getClassInitState().sClazz, getClassInitState().sMethod_stage_0, stage.get(), message.get(), fields.get());
     }
 
 
@@ -331,6 +357,7 @@ private:
     jclass sClazz = nullptr;
     jmethodID sConstruct_0 = nullptr;
 
+    jmethodID sMethod_getThreshold$annotations_0 = nullptr;
     jmethodID sMethod_isEnabled_0 = nullptr;
     jmethodID sMethod_disableSystemStreams_0 = nullptr;
     jmethodID sMethod_v_0 = nullptr;
@@ -340,6 +367,7 @@ private:
     jmethodID sMethod_e_0 = nullptr;
     jmethodID sMethod_e_1 = nullptr;
     jmethodID sMethod_setLevel_0 = nullptr;
+    jmethodID sMethod_stage_0 = nullptr;
 
     jfieldID sField_threshold_0 = nullptr;
     jfieldID sField_CONSOLE_OUT_1 = nullptr;
@@ -387,6 +415,9 @@ void jennySampleErrorLog(JNIEnv* env, const char* error);
             JENNY_CHECK_NULL(state.sConstruct_0);
 
 
+            state.sMethod_getThreshold$annotations_0 = env->GetStaticMethodID(state.sClazz, "getThreshold$annotations", "()V");
+            JENNY_CHECK_NULL(state.sMethod_getThreshold$annotations_0);
+
             state.sMethod_isEnabled_0 = env->GetStaticMethodID(state.sClazz, "isEnabled", "(Lcom/dazecake/autodroidx/utils/Level;)Z");
             JENNY_CHECK_NULL(state.sMethod_isEnabled_0);
 
@@ -413,6 +444,9 @@ void jennySampleErrorLog(JNIEnv* env, const char* error);
 
             state.sMethod_setLevel_0 = env->GetStaticMethodID(state.sClazz, "setLevel", "(Lcom/dazecake/autodroidx/utils/Level;)V");
             JENNY_CHECK_NULL(state.sMethod_setLevel_0);
+
+            state.sMethod_stage_0 = env->GetStaticMethodID(state.sClazz, "stage", "(Lcom/dazecake/autodroidx/runtime/BootstrapStage;Ljava/lang/String;Ljava/util/Map;)V");
+            JENNY_CHECK_NULL(state.sMethod_stage_0);
 
 
             state.sField_threshold_0 = env->GetStaticFieldID(state.sClazz, "threshold", "Lcom/dazecake/autodroidx/utils/Level;");
