@@ -1,0 +1,91 @@
+package com.dazecake.autodroidx.server.protocol
+
+data class ProtocolVersion(
+    val major: Int,
+    val minor: Int,
+) {
+    override fun toString(): String = "$major.$minor"
+
+    companion object {
+        val CURRENT = ProtocolVersion(0, 2)
+    }
+}
+
+data class RuntimeMetadataDto(
+    val applicationId: String,
+    val versionName: String,
+    val versionCode: Int,
+    val buildType: String,
+    val sdkInt: Int,
+    val release: String,
+    val manufacturer: String,
+    val brand: String,
+    val model: String,
+    val primaryAbi: String,
+    val supportedAbis: List<String>,
+    val capabilities: List<String>,
+)
+
+data class HealthResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val pid: Int,
+    val port: Int,
+    val startedAtEpochMs: Long,
+    val uptimeMs: Long,
+    val applicationId: String,
+    val versionName: String,
+    val versionCode: Int,
+    val sdkInt: Int,
+    val primaryAbi: String,
+    val capabilities: List<String>,
+)
+
+data class CurrentActivityResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val packageName: String?,
+    val activityName: String?,
+    val componentName: String?,
+    val source: String,
+    val rawLine: String?,
+)
+
+data class DumpUiResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val xml: String,
+    val length: Int,
+)
+
+data class InputActionResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val command: String,
+    val accepted: Boolean,
+    val details: Map<String, String>,
+)
+
+data class ScreenshotResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val format: String,
+    val bytes: Int,
+    val remotePath: String,
+    val localPath: String,
+)
+
+data class StageEventDto(
+    val stage: String,
+    val message: String,
+    val fields: Map<String, String>,
+)
+
+data class ProbeAgentResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val exitCode: Int,
+    val metadata: RuntimeMetadataDto?,
+    val stages: List<StageEventDto>,
+    val rawOutput: List<String>,
+)

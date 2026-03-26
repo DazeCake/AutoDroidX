@@ -1,6 +1,9 @@
 package com.dazecake.autodroidx
 
 import com.dazecake.autodroidx.runtime.AgentExitCode
+import com.dazecake.autodroidx.runtime.AgentCommand
+import com.dazecake.autodroidx.runtime.AgentSocketServer
+import com.dazecake.autodroidx.runtime.CommandResultFrame
 import com.dazecake.autodroidx.runtime.BootstrapException
 import com.dazecake.autodroidx.runtime.BootstrapStage
 import com.dazecake.autodroidx.runtime.Bootstrapper
@@ -65,6 +68,25 @@ object Main {
         Log.setLevel(options.logLevel)
 
         val result = Bootstrapper().run(options)
-        Log.i("Native bootstrap summary: ${result.nativeSummary}")
+        when (result.command) {
+            AgentCommand.SERVE -> {
+                AgentSocketServer(
+                    port = result.port ?: error("Serve port is missing"),
+                    metadata = result.metadata,
+                ).serve()
+            }
+
+            else -> {
+                result.nativeSummary?.let { Log.i("Native bootstrap summary: $it") }
+                Log.rawOut(
+                    CommandResultFrame(
+                        command = result.command,
+                        exitCode = result.exitCode,
+                        metadata = result.metadata,
+                        nativeSummary = result.nativeSummary,
+                    ).encode()
+                )
+            }
+        }
     }
 }

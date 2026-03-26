@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "AutoDroidX"
 include(":agent")
+include(":server")

@@ -102,6 +102,12 @@ public:
         env->CallStaticVoidMethod(getClassInitState().sClazz, getClassInitState().sMethod_setLevel_0, level);
     }
 
+    // method: public static final void rawOut(java.lang.String message)
+    static void rawOut(JNIEnv* env, jstring message) {
+        assertInited(env);
+        env->CallStaticVoidMethod(getClassInitState().sClazz, getClassInitState().sMethod_rawOut_0, message);
+    }
+
     // method: public static final void stage(com.dazecake.autodroidx.runtime.BootstrapStage stage, java.lang.String message, java.util.Map<java.lang.String,java.lang.String> fields)
     static void stage(JNIEnv* env, jobject stage, jstring message, jobject fields) {
         assertInited(env);
@@ -276,6 +282,13 @@ public:
     }
 
     // for jni helper
+    // method: public static final void rawOut(java.lang.String message)
+    static void rawOut(const ::jenny::LocalRef<jstring>& message) {
+        ::jenny::Env env; assertInited(env.get());
+        env->CallStaticVoidMethod(getClassInitState().sClazz, getClassInitState().sMethod_rawOut_0, message.get());
+    }
+
+    // for jni helper
     // method: public static final void stage(com.dazecake.autodroidx.runtime.BootstrapStage stage, java.lang.String message, java.util.Map<java.lang.String,java.lang.String> fields)
     static void stage(const ::jenny::LocalRef<jobject>& stage, const ::jenny::LocalRef<jstring>& message, const ::jenny::LocalRef<jobject>& fields) {
         ::jenny::Env env; assertInited(env.get());
@@ -367,6 +380,7 @@ private:
     jmethodID sMethod_e_0 = nullptr;
     jmethodID sMethod_e_1 = nullptr;
     jmethodID sMethod_setLevel_0 = nullptr;
+    jmethodID sMethod_rawOut_0 = nullptr;
     jmethodID sMethod_stage_0 = nullptr;
 
     jfieldID sField_threshold_0 = nullptr;
@@ -444,6 +458,9 @@ void jennySampleErrorLog(JNIEnv* env, const char* error);
 
             state.sMethod_setLevel_0 = env->GetStaticMethodID(state.sClazz, "setLevel", "(Lcom/dazecake/autodroidx/utils/Level;)V");
             JENNY_CHECK_NULL(state.sMethod_setLevel_0);
+
+            state.sMethod_rawOut_0 = env->GetStaticMethodID(state.sClazz, "rawOut", "(Ljava/lang/String;)V");
+            JENNY_CHECK_NULL(state.sMethod_rawOut_0);
 
             state.sMethod_stage_0 = env->GetStaticMethodID(state.sClazz, "stage", "(Lcom/dazecake/autodroidx/runtime/BootstrapStage;Ljava/lang/String;Ljava/util/Map;)V");
             JENNY_CHECK_NULL(state.sMethod_stage_0);

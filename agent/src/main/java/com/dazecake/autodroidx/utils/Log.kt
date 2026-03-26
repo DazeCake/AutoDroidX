@@ -112,6 +112,11 @@ object Log {
     }
 
     @JvmStatic
+    fun rawOut(message: String) {
+        CONSOLE_OUT.print(message + '\n')
+    }
+
+    @JvmStatic
     fun stage(stage: BootstrapStage, message: String, fields: Map<String, String> = emptyMap()) {
         val payload = buildString {
             append("stage=")

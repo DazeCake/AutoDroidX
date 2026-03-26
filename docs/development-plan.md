@@ -163,6 +163,9 @@ Turn the agent into a usable Android automation execution engine.
 - Capability service layer inside `agent`
 - Command-to-capability execution mapping
 - Error reporting for unsupported or failed operations
+- A staged visual capability plan:
+  - short term: shell-based screenshot and UI dump for debugging and validation
+  - later agent-focused phase: high-frequency frame acquisition, pixel sampling, and device-side image analysis
 
 ### Acceptance Criteria
 
@@ -173,6 +176,14 @@ Turn the agent into a usable Android automation execution engine.
   - click a coordinate or element
   - input text
   - verify app state change
+
+### Deferred Work Note
+
+High-throughput vision work is intentionally deferred until the agent execution layer is further stabilized. The current plan is:
+
+- keep `server` focused on operator management, orchestration, and cluster control
+- keep early vision support limited to debug-grade screenshot and UI dump flows
+- design high-frame-rate capture, pixel sampling, and image analysis as a later agent-side capability track once real script workloads define the exact performance requirements
 
 ## Phase 4: Script Runtime And Host API Exposure
 

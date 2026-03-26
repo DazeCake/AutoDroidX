@@ -10,3 +10,4 @@ local.properties
 /.gradle-home/
 /gradle-home/
 /gradle/gradle-daemon-jvm.properties
+/.kotlin/

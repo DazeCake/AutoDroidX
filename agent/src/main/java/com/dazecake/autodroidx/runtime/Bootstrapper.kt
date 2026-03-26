@@ -9,8 +9,10 @@ class Bootstrapper(
 ) {
     fun run(options: Options): BootstrapResult {
         Log.stage(BootstrapStage.CONFIGURATION, "resolved agent options", mapOf(
+            "command" to options.command.name,
             "logLevel" to options.logLevel.name,
             "printMetadata" to options.printMetadata.toString(),
+            "port" to options.port.toString(),
         ))
 
         val metadata = RuntimeMetadata.collect()
@@ -20,15 +22,39 @@ class Bootstrapper(
             Log.i("Runtime metadata: ${metadata.toLogFields()}")
         }
 
-        val nativeSummary = initializeNative()
-        Log.stage(BootstrapStage.READY, "agent runtime is ready", mapOf(
-            "nativeSummary" to nativeSummary,
-        ))
+        val nativeSummary = when (options.command) {
+            AgentCommand.BOOTSTRAP -> {
+                val summary = initializeNative()
+                Log.stage(BootstrapStage.READY, "agent runtime is ready", mapOf(
+                    "nativeSummary" to summary,
+                ))
+                summary
+            }
+
+            AgentCommand.DEVICE_INFO,
+            AgentCommand.HEALTH,
+            AgentCommand.CURRENT_ACTIVITY -> {
+                Log.stage(BootstrapStage.READY, "agent command completed", mapOf(
+                    "command" to options.command.name,
+                ))
+                null
+            }
+
+            AgentCommand.SERVE -> {
+                Log.stage(BootstrapStage.READY, "agent serve mode initialized", mapOf(
+                    "command" to options.command.name,
+                    "port" to options.port.toString(),
+                ))
+                null
+            }
+        }
 
         return BootstrapResult(
+            command = options.command,
             exitCode = AgentExitCode.OK,
             metadata = metadata,
             nativeSummary = nativeSummary,
+            port = if (options.command == AgentCommand.SERVE) options.port else null,
         )
     }
 
