@@ -6,13 +6,25 @@ import com.dazecake.autodroidx.server.command.CommandResultFormatter
 import com.dazecake.autodroidx.server.command.CurrentActivityCommand
 import com.dazecake.autodroidx.server.command.DeviceInfoCommand
 import com.dazecake.autodroidx.server.command.DumpUiCommand
+import com.dazecake.autodroidx.server.command.ForegroundAppCommand
 import com.dazecake.autodroidx.server.command.HealthCommand
 import com.dazecake.autodroidx.server.command.InputKeyeventCommand
+import com.dazecake.autodroidx.server.command.InputSwipeCommand
 import com.dazecake.autodroidx.server.command.InputTapCommand
 import com.dazecake.autodroidx.server.command.InputTextCommand
+import com.dazecake.autodroidx.server.command.LaunchAppCommand
 import com.dazecake.autodroidx.server.command.ListDevicesCommand
+import com.dazecake.autodroidx.server.command.BackCommand
+import com.dazecake.autodroidx.server.command.HomeCommand
 import com.dazecake.autodroidx.server.command.ProbeAgentCommand
+import com.dazecake.autodroidx.server.command.RecentAppsCommand
 import com.dazecake.autodroidx.server.command.ScreenshotCommand
+import com.dazecake.autodroidx.server.command.SmokeSettingsCommand
+import com.dazecake.autodroidx.server.command.StopAppCommand
+import com.dazecake.autodroidx.server.command.WaitForActivityCommand
+import com.dazecake.autodroidx.server.command.WaitForForegroundAppCommand
+import com.dazecake.autodroidx.server.command.WaitForPackageGoneCommand
+import com.dazecake.autodroidx.server.command.WaitForUiTextCommand
 import com.dazecake.autodroidx.server.runtime.ServerOptions
 
 fun main(args: Array<String>) {
@@ -28,8 +40,35 @@ fun main(args: Array<String>) {
         ServerOptions.Command.CURRENT_ACTIVITY -> dispatcher.execute(CurrentActivityCommand(options.serial))
         ServerOptions.Command.DUMP_UI -> dispatcher.execute(DumpUiCommand(options.serial))
         ServerOptions.Command.SCREENSHOT -> dispatcher.execute(ScreenshotCommand(options.serial))
+        ServerOptions.Command.LAUNCH_APP -> dispatcher.execute(
+            LaunchAppCommand(options.serial, options.packageName!!, options.activityName)
+        )
+        ServerOptions.Command.STOP_APP -> dispatcher.execute(
+            StopAppCommand(options.serial, options.packageName!!)
+        )
+        ServerOptions.Command.FOREGROUND_APP -> dispatcher.execute(
+            ForegroundAppCommand(options.serial)
+        )
+        ServerOptions.Command.WAIT_FOR_FOREGROUND_APP -> dispatcher.execute(
+            WaitForForegroundAppCommand(options.serial, options.packageName!!, options.timeoutMs ?: 5000L)
+        )
+        ServerOptions.Command.WAIT_FOR_ACTIVITY -> dispatcher.execute(
+            WaitForActivityCommand(options.serial, options.activityName!!, options.timeoutMs ?: 5000L)
+        )
+        ServerOptions.Command.WAIT_FOR_PACKAGE_GONE -> dispatcher.execute(
+            WaitForPackageGoneCommand(options.serial, options.packageName!!, options.timeoutMs ?: 5000L)
+        )
+        ServerOptions.Command.WAIT_FOR_UI_TEXT -> dispatcher.execute(
+            WaitForUiTextCommand(options.serial, options.text!!, options.timeoutMs ?: 5000L)
+        )
+        ServerOptions.Command.SMOKE_SETTINGS -> dispatcher.execute(
+            SmokeSettingsCommand(options.serial)
+        )
         ServerOptions.Command.INPUT_TAP -> dispatcher.execute(
             InputTapCommand(options.serial, options.x!!, options.y!!)
+        )
+        ServerOptions.Command.INPUT_SWIPE -> dispatcher.execute(
+            InputSwipeCommand(options.serial, options.x!!, options.y!!, options.x2!!, options.y2!!, options.durationMs)
         )
         ServerOptions.Command.INPUT_TEXT -> dispatcher.execute(
             InputTextCommand(options.serial, options.text!!)
@@ -37,6 +76,9 @@ fun main(args: Array<String>) {
         ServerOptions.Command.INPUT_KEYEVENT -> dispatcher.execute(
             InputKeyeventCommand(options.serial, options.keyevent!!)
         )
+        ServerOptions.Command.BACK -> dispatcher.execute(BackCommand(options.serial))
+        ServerOptions.Command.HOME -> dispatcher.execute(HomeCommand(options.serial))
+        ServerOptions.Command.RECENT_APPS -> dispatcher.execute(RecentAppsCommand(options.serial))
     }
 
     println(CommandResultFormatter.format(result))

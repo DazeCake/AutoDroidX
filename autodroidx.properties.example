@@ -1,0 +1,11 @@
+# Copy this file to `autodroidx.properties` in the project root and adjust the values for your machine.
+
+# Optional: default target device for Gradle smoke tasks.
+autodroidx.serial=10.0.5.120:5555
+
+# Required for device_smoke_test/full_test when `adb` is not available in the IDE Gradle PATH.
+autodroidx.adb=/absolute/path/to/adb
+
+# Required for device_smoke_test/full_test when `java` is not available in the IDE Gradle PATH.
+# This should point to a Java 21 runtime because the server is compiled for JDK 21.
+autodroidx.java=/absolute/path/to/java

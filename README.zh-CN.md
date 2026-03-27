@@ -62,3 +62,21 @@ flowchart TB
 ### 🗒 script-loader
 
 一个 C++ 兼容层，用于支持多种脚本的加载与执行，由 [ScriptX](https://github.com/Tencent/ScriptX) 提供支持。
+
+## 本地配置
+
+对于需要真实设备的 Gradle 任务，建议先将项目根目录下的 `autodroidx.properties.example` 复制为 `autodroidx.properties`，再按本机环境修改。
+
+支持的配置项：
+
+```properties
+autodroidx.serial=10.0.5.120:5555
+autodroidx.adb=/absolute/path/to/adb
+autodroidx.java=/absolute/path/to/java
+```
+
+任务拆分：
+
+- `./gradlew test`：只跑本地验证，不依赖设备
+- `./gradlew device_smoke_test`：只跑真机 smoke 测试
+- `./gradlew full_test`：先跑本地验证，再跑真机 smoke 测试

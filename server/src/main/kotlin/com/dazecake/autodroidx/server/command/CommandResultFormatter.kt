@@ -104,6 +104,56 @@ object CommandResultFormatter {
             appendLine("  localPath=${response.localPath}")
         }
 
+        is AppControlResult -> buildString {
+            val response = result.response
+            appendLine("${response.command}:")
+            appendLine("  protocol=${response.protocolVersion}")
+            appendLine("  serial=${response.serial}")
+            appendLine("  accepted=${response.accepted}")
+            appendLine("  packageName=${response.packageName}")
+            appendLine("  activityName=${response.activityName.orEmpty()}")
+        }
+
+        is ForegroundAppResult -> buildString {
+            val response = result.response
+            appendLine("foreground_app:")
+            appendLine("  protocol=${response.protocolVersion}")
+            appendLine("  serial=${response.serial}")
+            appendLine("  packageName=${response.packageName.orEmpty()}")
+            appendLine("  activityName=${response.activityName.orEmpty()}")
+            appendLine("  componentName=${response.componentName.orEmpty()}")
+            appendLine("  source=${response.source}")
+        }
+
+        is WaitForAppResult -> buildString {
+            val response = result.response
+            appendLine("wait_for_app:")
+            appendLine("  protocol=${response.protocolVersion}")
+            appendLine("  serial=${response.serial}")
+            appendLine("  waitType=${response.waitType}")
+            appendLine("  matched=${response.matched}")
+            appendLine("  expectedPackageName=${response.expectedPackageName.orEmpty()}")
+            appendLine("  expectedActivityName=${response.expectedActivityName.orEmpty()}")
+            appendLine("  timeoutMs=${response.timeoutMs}")
+            appendLine("  elapsedMs=${response.elapsedMs}")
+            appendLine("  observedPackageName=${response.observedPackageName.orEmpty()}")
+            appendLine("  observedActivityName=${response.observedActivityName.orEmpty()}")
+            appendLine("  observedComponentName=${response.observedComponentName.orEmpty()}")
+        }
+
+        is WaitForUiTextResult -> buildString {
+            val response = result.response
+            appendLine("wait_for_ui_text:")
+            appendLine("  protocol=${response.protocolVersion}")
+            appendLine("  serial=${response.serial}")
+            appendLine("  text=${response.text}")
+            appendLine("  matched=${response.matched}")
+            appendLine("  timeoutMs=${response.timeoutMs}")
+            appendLine("  elapsedMs=${response.elapsedMs}")
+            appendLine("  xmlLength=${response.xmlLength}")
+            appendLine("  matchCount=${response.matchCount}")
+        }
+
         is InputActionResult -> buildString {
             val response = result.response
             appendLine("${response.command}:")
@@ -112,6 +162,19 @@ object CommandResultFormatter {
             appendLine("  accepted=${response.accepted}")
             response.details.forEach { (key, value) ->
                 appendLine("  $key=$value")
+            }
+        }
+
+        is SmokeTestResult -> buildString {
+            val response = result.response
+            appendLine("smoke_test:")
+            appendLine("  protocol=${response.protocolVersion}")
+            appendLine("  serial=${response.serial}")
+            appendLine("  scenario=${response.scenario}")
+            appendLine("  success=${response.success}")
+            appendLine("  steps:")
+            response.steps.forEach { step ->
+                appendLine("    - ${step.name}: success=${step.success} detail=${step.detail}")
             }
         }
     }

@@ -75,6 +75,63 @@ data class ScreenshotResponse(
     val localPath: String,
 )
 
+data class ForegroundAppResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val packageName: String?,
+    val activityName: String?,
+    val componentName: String?,
+    val source: String,
+)
+
+data class AppControlResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val command: String,
+    val accepted: Boolean,
+    val packageName: String,
+    val activityName: String?,
+)
+
+data class WaitForAppResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val waitType: String,
+    val matched: Boolean,
+    val expectedPackageName: String?,
+    val expectedActivityName: String?,
+    val timeoutMs: Long,
+    val elapsedMs: Long,
+    val observedPackageName: String?,
+    val observedActivityName: String?,
+    val observedComponentName: String?,
+)
+
+data class WaitForUiTextResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val text: String,
+    val matched: Boolean,
+    val timeoutMs: Long,
+    val elapsedMs: Long,
+    val xmlLength: Int,
+    val matchCount: Int,
+)
+
+data class SmokeStepResult(
+    val name: String,
+    val success: Boolean,
+    val detail: String,
+)
+
+data class SmokeTestResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val success: Boolean,
+    val scenario: String,
+    val steps: List<SmokeStepResult>,
+)
+
 data class StageEventDto(
     val stage: String,
     val message: String,

@@ -1,8 +1,10 @@
 package com.dazecake.autodroidx.server.runtime
 
+import com.dazecake.autodroidx.server.protocol.AppControlResponse
 import com.dazecake.autodroidx.server.protocol.CurrentActivityResponse
 import com.dazecake.autodroidx.server.protocol.DeviceInfoResponse
 import com.dazecake.autodroidx.server.protocol.DumpUiResponse
+import com.dazecake.autodroidx.server.protocol.ForegroundAppResponse
 import com.dazecake.autodroidx.server.protocol.HealthResponse
 import com.dazecake.autodroidx.server.protocol.InputActionResponse
 import com.dazecake.autodroidx.server.protocol.ProtocolVersion
@@ -112,6 +114,30 @@ object ResultFrameParser {
             bytes = payload.requireInt("bytes"),
             remotePath = payload.requireString("remotePath"),
             localPath = "",
+        )
+    }
+
+    fun parseAppControl(serial: String, frame: JsonObject, command: String): AppControlResponse {
+        val payload = requireOkPayload(frame, command)
+        return AppControlResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            command = command,
+            accepted = payload.requireBoolean("accepted"),
+            packageName = payload.requireString("packageName"),
+            activityName = payload.optionalString("activityName"),
+        )
+    }
+
+    fun parseForegroundApp(serial: String, frame: JsonObject): ForegroundAppResponse {
+        val payload = requireOkPayload(frame, "foreground_app")
+        return ForegroundAppResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            packageName = payload.optionalString("packageName"),
+            activityName = payload.optionalString("activityName"),
+            componentName = payload.optionalString("componentName"),
+            source = payload.requireString("source"),
         )
     }
 

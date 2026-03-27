@@ -6,6 +6,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+autodroidx.properties
 /.idea/
 /.gradle-home/
 /gradle-home/

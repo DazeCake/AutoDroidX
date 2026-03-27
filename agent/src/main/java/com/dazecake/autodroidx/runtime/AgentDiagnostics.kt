@@ -72,6 +72,31 @@ class AgentDiagnostics(
         return actionPayload(mapOf("x" to x.toString(), "y" to y.toString()))
     }
 
+    fun inputSwipePayload(payload: JsonObject): JsonObject {
+        val x1 = payload.requireInt("x")
+        val y1 = payload.requireInt("y")
+        val x2 = payload.requireInt("x2")
+        val y2 = payload.requireInt("y2")
+        val durationMs = payload.optionalInt("durationMs")
+        val command = buildString {
+            append("input swipe $x1 $y1 $x2 $y2")
+            durationMs?.let {
+                append(' ')
+                append(it)
+            }
+        }
+        runShell(command)
+        return actionPayload(
+            buildMap {
+                put("x", x1.toString())
+                put("y", y1.toString())
+                put("x2", x2.toString())
+                put("y2", y2.toString())
+                durationMs?.let { put("durationMs", it.toString()) }
+            }
+        )
+    }
+
     fun inputTextPayload(payload: JsonObject): JsonObject {
         val text = payload.requireString("text")
         runShell("input text ${shellQuote(encodeInputText(text))}")
@@ -82,6 +107,46 @@ class AgentDiagnostics(
         val keyevent = payload.requireString("keyevent")
         runShell("input keyevent ${shellQuote(keyevent)}")
         return actionPayload(mapOf("keyevent" to keyevent))
+    }
+
+    fun launchAppPayload(payload: JsonObject): JsonObject {
+        val packageName = payload.requireString("packageName")
+        val activityName = payload.optionalString("activityName")
+        val component = if (activityName != null) {
+            if (activityName.startsWith('.')) "$packageName$activityName" else activityName
+        } else {
+            null
+        }
+
+        if (component != null) {
+            runShell("am start -n ${shellQuote("$packageName/$component")}")
+        } else {
+            runShell("monkey -p ${shellQuote(packageName)} -c android.intent.category.LAUNCHER 1")
+        }
+        return buildJsonObject {
+            put("accepted", true)
+            put("packageName", packageName)
+            put("activityName", component ?: "")
+        }
+    }
+
+    fun stopAppPayload(payload: JsonObject): JsonObject {
+        val packageName = payload.requireString("packageName")
+        runShell("am force-stop ${shellQuote(packageName)}")
+        return buildJsonObject {
+            put("accepted", true)
+            put("packageName", packageName)
+        }
+    }
+
+    fun foregroundAppPayload(): JsonObject {
+        val focused = detectFocusedComponent()
+        return buildJsonObject {
+            put("packageName", focused.packageName ?: "")
+            put("activityName", focused.activityName ?: "")
+            put("componentName", focused.componentName ?: "")
+            put("source", focused.source)
+        }
     }
 
     private fun detectFocusedComponent(): FocusedComponent {
@@ -184,3 +249,9 @@ private fun JsonObject.requireString(key: String): String =
 
 private fun JsonObject.requireInt(key: String): Int =
     this[key]?.jsonPrimitive?.intOrNull ?: error("Missing int field: $key")
+
+private fun JsonObject.optionalString(key: String): String? =
+    this[key]?.jsonPrimitive?.contentOrNull?.ifBlank { null }
+
+private fun JsonObject.optionalInt(key: String): Int? =
+    this[key]?.jsonPrimitive?.intOrNull
