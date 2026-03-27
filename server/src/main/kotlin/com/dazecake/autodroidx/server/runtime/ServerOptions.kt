@@ -11,6 +11,8 @@ data class ServerOptions(
     val keyevent: String?,
     val packageName: String?,
     val activityName: String?,
+    val resourceId: String?,
+    val index: Int?,
     val timeoutMs: Long?,
     val durationMs: Int?,
 ) {
@@ -29,6 +31,8 @@ data class ServerOptions(
         WAIT_FOR_ACTIVITY,
         WAIT_FOR_PACKAGE_GONE,
         WAIT_FOR_UI_TEXT,
+        TAP_UI_TEXT,
+        TAP_UI_RESOURCE_ID,
         SMOKE_SETTINGS,
         INPUT_TAP,
         INPUT_SWIPE,
@@ -53,6 +57,8 @@ data class ServerOptions(
                     keyevent = null,
                     packageName = null,
                     activityName = null,
+                    resourceId = null,
+                    index = null,
                     timeoutMs = null,
                     durationMs = null,
                 )
@@ -73,6 +79,8 @@ data class ServerOptions(
                 "wait_for_activity", "wait-for-activity" -> Command.WAIT_FOR_ACTIVITY
                 "wait_for_package_gone", "wait-for-package-gone" -> Command.WAIT_FOR_PACKAGE_GONE
                 "wait_for_ui_text", "wait-for-ui-text" -> Command.WAIT_FOR_UI_TEXT
+                "tap_ui_text", "tap-ui-text" -> Command.TAP_UI_TEXT
+                "tap_ui_resource_id", "tap-ui-resource-id" -> Command.TAP_UI_RESOURCE_ID
                 "smoke_settings", "smoke-settings" -> Command.SMOKE_SETTINGS
                 "input_tap", "input-tap" -> Command.INPUT_TAP
                 "input_swipe", "input-swipe" -> Command.INPUT_SWIPE
@@ -93,6 +101,8 @@ data class ServerOptions(
             var keyevent: String? = null
             var packageName: String? = null
             var activityName: String? = null
+            var resourceId: String? = null
+            var indexValue: Int? = null
             var timeoutMs: Long? = null
             var durationMs: Int? = null
             var index = 1
@@ -152,6 +162,18 @@ data class ServerOptions(
                             ?: throw IllegalArgumentException("Missing value for $arg")
                     }
 
+                    "--resource-id" -> {
+                        index += 1
+                        resourceId = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--index" -> {
+                        index += 1
+                        indexValue = args.getOrNull(index)?.toIntOrNull()
+                            ?: throw IllegalArgumentException("Missing or invalid value for $arg")
+                    }
+
                     "--timeout-ms" -> {
                         index += 1
                         timeoutMs = args.getOrNull(index)?.toLongOrNull()
@@ -169,9 +191,9 @@ data class ServerOptions(
                 index += 1
             }
 
-            validate(command, x, y, x2, y2, text, keyevent, packageName, activityName)
+            validate(command, x, y, x2, y2, text, keyevent, packageName, activityName, resourceId)
             return ServerOptions(
-                command, serial, x, y, x2, y2, text, keyevent, packageName, activityName, timeoutMs, durationMs
+                command, serial, x, y, x2, y2, text, keyevent, packageName, activityName, resourceId, indexValue, timeoutMs, durationMs
             )
         }
 
@@ -185,6 +207,7 @@ data class ServerOptions(
             keyevent: String?,
             packageName: String?,
             activityName: String?,
+            resourceId: String?,
         ) {
             when (command) {
                 Command.LAUNCH_APP,
@@ -206,6 +229,14 @@ data class ServerOptions(
 
                 Command.WAIT_FOR_UI_TEXT -> {
                     require(!text.isNullOrEmpty()) { "wait_for_ui_text requires --text" }
+                }
+
+                Command.TAP_UI_TEXT -> {
+                    require(!text.isNullOrEmpty()) { "tap_ui_text requires --text" }
+                }
+
+                Command.TAP_UI_RESOURCE_ID -> {
+                    require(!resourceId.isNullOrEmpty()) { "tap_ui_resource_id requires --resource-id" }
                 }
 
                 Command.INPUT_TAP -> {

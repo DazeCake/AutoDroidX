@@ -67,6 +67,20 @@ class CommandDispatcher(
                 command.timeoutMs,
             )
         )
+        is TapUiTextCommand -> UiNodeActionResult(
+            AgentLauncher(adbClient).tapUiText(
+                resolveSerial(command.serial),
+                command.text,
+                command.index,
+            )
+        )
+        is TapUiResourceIdCommand -> UiNodeActionResult(
+            AgentLauncher(adbClient).tapUiResourceId(
+                resolveSerial(command.serial),
+                command.resourceId,
+                command.index,
+            )
+        )
         is InputTapCommand -> InputActionResult(
             AgentLauncher(adbClient).inputTap(resolveSerial(command.serial), command.x, command.y)
         )

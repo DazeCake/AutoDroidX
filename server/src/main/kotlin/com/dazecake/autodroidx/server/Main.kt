@@ -21,6 +21,8 @@ import com.dazecake.autodroidx.server.command.RecentAppsCommand
 import com.dazecake.autodroidx.server.command.ScreenshotCommand
 import com.dazecake.autodroidx.server.command.SmokeSettingsCommand
 import com.dazecake.autodroidx.server.command.StopAppCommand
+import com.dazecake.autodroidx.server.command.TapUiResourceIdCommand
+import com.dazecake.autodroidx.server.command.TapUiTextCommand
 import com.dazecake.autodroidx.server.command.WaitForActivityCommand
 import com.dazecake.autodroidx.server.command.WaitForForegroundAppCommand
 import com.dazecake.autodroidx.server.command.WaitForPackageGoneCommand
@@ -60,6 +62,12 @@ fun main(args: Array<String>) {
         )
         ServerOptions.Command.WAIT_FOR_UI_TEXT -> dispatcher.execute(
             WaitForUiTextCommand(options.serial, options.text!!, options.timeoutMs ?: 5000L)
+        )
+        ServerOptions.Command.TAP_UI_TEXT -> dispatcher.execute(
+            TapUiTextCommand(options.serial, options.text!!, options.index ?: 0)
+        )
+        ServerOptions.Command.TAP_UI_RESOURCE_ID -> dispatcher.execute(
+            TapUiResourceIdCommand(options.serial, options.resourceId!!, options.index ?: 0)
         )
         ServerOptions.Command.SMOKE_SETTINGS -> dispatcher.execute(
             SmokeSettingsCommand(options.serial)

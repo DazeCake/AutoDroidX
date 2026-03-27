@@ -11,6 +11,7 @@ import com.dazecake.autodroidx.server.protocol.InputActionResponse
 import com.dazecake.autodroidx.server.protocol.ProbeAgentResponse
 import com.dazecake.autodroidx.server.protocol.ScreenshotResponse
 import com.dazecake.autodroidx.server.protocol.SmokeTestResponse
+import com.dazecake.autodroidx.server.protocol.UiNodeActionResponse
 import com.dazecake.autodroidx.server.protocol.WaitForAppResponse
 import com.dazecake.autodroidx.server.protocol.WaitForUiTextResponse
 
@@ -79,6 +80,18 @@ data class WaitForUiTextCommand(
     val serial: String?,
     val text: String,
     val timeoutMs: Long,
+) : ServerCommand
+
+data class TapUiTextCommand(
+    val serial: String?,
+    val text: String,
+    val index: Int,
+) : ServerCommand
+
+data class TapUiResourceIdCommand(
+    val serial: String?,
+    val resourceId: String,
+    val index: Int,
 ) : ServerCommand
 
 data class InputTapCommand(
@@ -170,6 +183,10 @@ data class WaitForAppResult(
 
 data class WaitForUiTextResult(
     val response: WaitForUiTextResponse,
+) : CommandResult
+
+data class UiNodeActionResult(
+    val response: UiNodeActionResponse,
 ) : CommandResult
 
 data class SmokeTestResult(

@@ -20,6 +20,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import com.dazecake.autodroidx.server.protocol.SmokeStepResult
 import com.dazecake.autodroidx.server.protocol.SmokeTestResponse
+import com.dazecake.autodroidx.server.protocol.UiNodeActionResponse
 import com.dazecake.autodroidx.server.protocol.WaitForUiTextResponse
 
 class AgentLauncher(
@@ -278,6 +279,74 @@ class AgentLauncher(
             }
             Thread.sleep(pollIntervalMs)
         }
+    }
+
+    fun tapUiText(serial: String, text: String, index: Int): UiNodeActionResponse {
+        val dump = dumpUi(serial)
+        val match = UiDumpParser.findByText(dump.xml, text).getOrNull(index)
+            ?: return UiNodeActionResponse(
+                protocolVersion = ProtocolVersion.CURRENT,
+                serial = serial,
+                command = "tap_ui_text",
+                selectorType = "text",
+                selectorValue = text,
+                matched = false,
+                index = index,
+                x = null,
+                y = null,
+                bounds = null,
+                text = null,
+                resourceId = null,
+            )
+        inputTap(serial, match.bounds.centerX, match.bounds.centerY)
+        return UiNodeActionResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            command = "tap_ui_text",
+            selectorType = "text",
+            selectorValue = text,
+            matched = true,
+            index = index,
+            x = match.bounds.centerX,
+            y = match.bounds.centerY,
+            bounds = match.bounds.toString(),
+            text = match.text,
+            resourceId = match.resourceId,
+        )
+    }
+
+    fun tapUiResourceId(serial: String, resourceId: String, index: Int): UiNodeActionResponse {
+        val dump = dumpUi(serial)
+        val match = UiDumpParser.findByResourceId(dump.xml, resourceId).getOrNull(index)
+            ?: return UiNodeActionResponse(
+                protocolVersion = ProtocolVersion.CURRENT,
+                serial = serial,
+                command = "tap_ui_resource_id",
+                selectorType = "resource_id",
+                selectorValue = resourceId,
+                matched = false,
+                index = index,
+                x = null,
+                y = null,
+                bounds = null,
+                text = null,
+                resourceId = null,
+            )
+        inputTap(serial, match.bounds.centerX, match.bounds.centerY)
+        return UiNodeActionResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            command = "tap_ui_resource_id",
+            selectorType = "resource_id",
+            selectorValue = resourceId,
+            matched = true,
+            index = index,
+            x = match.bounds.centerX,
+            y = match.bounds.centerY,
+            bounds = match.bounds.toString(),
+            text = match.text,
+            resourceId = match.resourceId,
+        )
     }
 
     fun inputTap(serial: String, x: Int, y: Int): InputActionResponse {

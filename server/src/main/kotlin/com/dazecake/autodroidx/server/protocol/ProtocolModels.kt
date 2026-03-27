@@ -118,6 +118,21 @@ data class WaitForUiTextResponse(
     val matchCount: Int,
 )
 
+data class UiNodeActionResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val command: String,
+    val selectorType: String,
+    val selectorValue: String,
+    val matched: Boolean,
+    val index: Int,
+    val x: Int?,
+    val y: Int?,
+    val bounds: String?,
+    val text: String?,
+    val resourceId: String?,
+)
+
 data class SmokeStepResult(
     val name: String,
     val success: Boolean,

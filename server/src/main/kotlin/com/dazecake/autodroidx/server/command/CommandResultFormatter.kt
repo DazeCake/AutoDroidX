@@ -154,6 +154,22 @@ object CommandResultFormatter {
             appendLine("  matchCount=${response.matchCount}")
         }
 
+        is UiNodeActionResult -> buildString {
+            val response = result.response
+            appendLine("${response.command}:")
+            appendLine("  protocol=${response.protocolVersion}")
+            appendLine("  serial=${response.serial}")
+            appendLine("  selectorType=${response.selectorType}")
+            appendLine("  selectorValue=${response.selectorValue}")
+            appendLine("  matched=${response.matched}")
+            appendLine("  index=${response.index}")
+            appendLine("  x=${response.x ?: ""}")
+            appendLine("  y=${response.y ?: ""}")
+            appendLine("  bounds=${response.bounds.orEmpty()}")
+            appendLine("  text=${response.text.orEmpty()}")
+            appendLine("  resourceId=${response.resourceId.orEmpty()}")
+        }
+
         is InputActionResult -> buildString {
             val response = result.response
             appendLine("${response.command}:")

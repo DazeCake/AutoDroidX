@@ -2,377 +2,244 @@
 
 ## Overview
 
-This document defines the execution plan for building AutoDroidX from its current prototype state into a usable Android automation platform.
+This document defines the execution order, stage goals, and acceptance criteria for AutoDroidX.
 
-At the moment, the repository only contains:
+Architecture boundaries, module responsibilities, and package layout are no longer carried by this document. Those are defined in:
 
-- A device-side `agent` Android module
-- A minimal JNI bridge prototype
-- A draft architecture in the README
+- `docs/architecture.zh-CN.md`
+- `docs/architecture.md`
+- `docs/development-guidelines.zh-CN.md`
+- `docs/development-guidelines.md`
 
-The following major parts are not implemented yet:
+## Current Phase Assessment
 
-- Host-side `server`
-- Structured communication protocol
-- Real automation capability layer
-- Script runtime integration based on `ScriptX`
-- Multi-device management
+Based on the current codebase state:
 
-The plan below is organized to first establish a stable single-device execution loop, then add protocol, automation capability, script runtime, and finally platform-level orchestration.
+- Phase 1: completed
+- Phase 2: completed
+- Phase 3: in progress
+- Phase 4 and beyond: not started
 
-## Goals
+Notes:
 
-- Build a low-intrusive Android automation toolkit with a device-side agent as the execution core
-- Provide a host-side server for device discovery, agent lifecycle management, and task dispatch
-- Expose Android automation capabilities through a stable runtime API
-- Support script-based automation through a native script loader
-- Scale from single-device execution to multi-device centralized management
+- the project already has single-device startup, host-device sessions, structured command execution, basic input, app control, screenshots, UI dump, and some higher-level UI-dump-based capabilities
+- however, the device side has not yet been fully migrated to the formal architecture centered on `api`, supported by `runtime`, driven by `root` and `accessibility`, and extended by a first-class vision domain
 
-## Current State
+## Execution Goals
 
-### Implemented
+- evolve the current prototype into a stable Android automation execution platform
+- use `agent` as the device-side execution core
+- use `server` as the control plane, orchestration plane, and cluster plane
+- support both normal app scenarios and game-oriented scenarios under one capability model
+- support low-privilege, high-privilege, and final-fallback execution paths in one architecture
 
-- Android `agent` module with `app_process` entrypoint
-- Manual deployment and startup through `adb`
-- JNI bootstrap path between Kotlin and C++
-- Jenny-based native proxy generation for Kotlin-to-native interoperability
-- Basic logging and argument parsing
+## Phases
 
-### Missing
-
-- `server` module and host control plane
-- Transport and command protocol
-- Automation primitives such as input injection and app control
-- Script runtime integration
-- Session model, task model, and device registry
-- Test strategy beyond sample placeholders
-
-## Architecture Delivery Strategy
-
-The project should be delivered in six phases:
+The project is delivered in seven phases:
 
 1. Foundation and runtime bootstrap
 2. Host-device communication and control plane
-3. Core Android automation capabilities
-4. Script runtime and host API exposure
-5. Multi-device orchestration
-6. Stability, testing, and delivery readiness
-
-Each phase must produce a usable increment and define a concrete acceptance gate before the next phase begins.
+3. Agent architecture convergence and capability-center refactor
+4. Root and Accessibility as the two primary execution pillars
+5. Vision foundations and analysis interfaces
+6. Script runtime and plugin system
+7. Multi-device orchestration, testing, and delivery
 
 ## Phase 1: Foundation And Runtime Bootstrap
 
 ### Objective
 
-Turn the current prototype into a stable, observable, single-device execution runtime.
+Establish a stable, observable, diagnosable single-device startup loop.
 
-### Scope
+### Current Status
 
-- Formalize module responsibilities for `agent`, `server`, and `script-loader`
-- Refactor the current `Main` bootstrap into a structured startup sequence
-- Add device-side lifecycle states:
-  - startup
-  - initialization
-  - ready
-  - failure
-  - shutdown
-- Normalize logging across Kotlin and native code
-- Add build metadata reporting:
-  - agent version
-  - ABI
-  - Android version
-  - supported capabilities
-- Define a device-side error model and exit codes
+Completed.
 
-### Deliverables
+### Delivered
 
-- Stable `agent` startup path
-- Standardized runtime state reporting
-- Structured bootstrap logs
-- Documented startup flow
+- device-side `agent` startup path
+- structured bootstrap logging
+- runtime metadata reporting
+- baseline error model
 
 ### Acceptance Criteria
 
-- A single Android device can start the agent reliably via `adb`
-- Agent startup returns deterministic success or failure state
-- Crash and initialization failures are visible through logs and exit status
+- a single device can start the agent reliably
+- startup outcome is deterministically observable
+- initialization failures are visible through logs and exit status
 
 ## Phase 2: Host-Device Communication And Control Plane
 
 ### Objective
 
-Create the first real control loop between host and device.
+Create the first formal `server -> agent` control loop.
 
-### Scope
+### Current Status
 
-- Introduce a new host-side `server` module
-- Design a minimal protocol for:
-  - handshake
-  - heartbeat
-  - command request
-  - command response
-  - error response
-- Choose and implement an initial transport mechanism
-  - Recommended first option: socket transport via `adb forward` or `adb reverse`
-- Add protocol versioning
-- Implement basic device connection management on the host
-- Support single-device session establishment and teardown
+Completed.
 
-### Deliverables
+### Delivered
 
-- `server` bootstrap and device connection manager
-- Initial host-device protocol document
-- First command execution loop
-- Session and timeout handling
+- initial `server` module
+- socket-based host-device control path
+- session establishment and timeout handling
+- structured request-response protocol
 
 ### Acceptance Criteria
 
-- The host can start the agent and establish a session
-- The host can send a structured command and receive a structured response
-- Timeouts and disconnects are handled explicitly
+- `server` can start the agent and establish a session
+- the host can send structured commands and receive structured responses
+- disconnects and timeouts are handled explicitly
 
-## Phase 3: Core Android Automation Capabilities
+## Phase 3: Agent Architecture Convergence And Capability-Center Refactor
 
 ### Objective
 
-Turn the agent into a usable Android automation execution engine.
+Refactor the current command-driven implementation into the formal architecture centered on `api` and supported by `runtime`.
 
 ### Scope
 
-- Implement input primitives:
-  - tap
-  - swipe
-  - key event
-  - text input
-- Implement application control:
-  - launch app
-  - stop app
-  - query foreground app
-- Implement device context queries:
-  - display metrics
-  - rotation
-  - package state
-- Select and implement an initial UI inspection path
-  - Accessibility
-  - UiAutomator
-  - shell-based fallback
-- Define the automation capability API surface exposed by the agent
+- formalize the control-plane roles of:
+  - `session_manager`
+  - `runner`
+  - `script_manager`
+  - `plugin_manager`
+- define `api` as the capability center with:
+  - `operation`
+  - `vision`
+  - `system`
+- move shared low-level logic into `runtime`
+- establish internal API support layers:
+  - registry
+  - router
+  - fallback
+- migrate existing capabilities into the new structure instead of continuing to extend the old command layer
 
 ### Deliverables
 
-- Capability service layer inside `agent`
-- Command-to-capability execution mapping
-- Error reporting for unsupported or failed operations
-- A staged visual capability plan:
-  - short term: shell-based screenshot and UI dump for debugging and validation
-  - later agent-focused phase: high-frequency frame acquisition, pixel sampling, and device-side image analysis
+- independent architecture documents
+- independent development-guideline documents
+- new package skeleton
+- first migrated API domains
 
 ### Acceptance Criteria
 
-- A host can run a minimal automation flow end-to-end
-- Example flow:
-  - launch target app
-  - wait for readiness
-  - click a coordinate or element
-  - input text
-  - verify app state change
+- every new capability must be assigned to an API domain first
+- shared execution logic is no longer duplicated across capability directories
+- `session_manager` does not execute capabilities directly
+- `runner` only acts as the structured API proxy and local debugging entry point
 
-### Deferred Work Note
-
-High-throughput vision work is intentionally deferred until the agent execution layer is further stabilized. The current plan is:
-
-- keep `server` focused on operator management, orchestration, and cluster control
-- keep early vision support limited to debug-grade screenshot and UI dump flows
-- design high-frame-rate capture, pixel sampling, and image analysis as a later agent-side capability track once real script workloads define the exact performance requirements
-
-## Phase 4: Script Runtime And Host API Exposure
+## Phase 4: Root And Accessibility As The Two Primary Execution Pillars
 
 ### Objective
 
-Load and execute user automation logic dynamically instead of hardcoding all behavior in Kotlin.
+Establish the formal execution backbone for normal app scenarios and privileged scenarios.
 
 ### Scope
 
-- Replace the current JNI demo with a real `script-loader`
-- Integrate `ScriptX`
-- Define a script host API that exposes:
-  - logging
-  - timing
-  - device input
-  - app lifecycle
-  - state query
-- Add script lifecycle management:
-  - load
-  - init
-  - execute
-  - timeout
-  - cancel
-  - dispose
-- Define runtime isolation and exception handling behavior
+- implement `runtime/accessibility`
+- implement `runtime/root`
+- define the cooperation state machine between root and accessibility
+- support proactive accessibility enablement through root
+- move `operation` APIs away from shell-first execution toward:
+  - accessibility
+  - root
+  - shell/adb fallback
 
 ### Deliverables
 
-- Working script runtime integration
-- Stable host API contract for scripts
-- Sample script and script execution path
+- formal accessibility runtime
+- formal root runtime
+- API-level provider routing and fallback chains
 
 ### Acceptance Criteria
 
-- The host can submit a script payload
-- The device can load and execute the script
-- Script result, logs, and failures are returned in structured form
+- element-oriented app automation uses accessibility as the primary path
+- high-performance privileged input uses root as the primary path
+- shell/adb remains a working fallback when stronger paths are unavailable
 
-## Phase 5: Multi-Device Orchestration
+## Phase 5: Vision Foundations And Analysis Interfaces
 
 ### Objective
 
-Upgrade from a single-device tool into a multi-device automation platform.
+Build the visual foundation for game automation and future inference-heavy capabilities.
 
 ### Scope
 
-- Add a host-side device registry
-- Support concurrent sessions across multiple devices
-- Add task routing and task isolation
-- Track device metadata and health state
-- Track per-session logs and execution history
+- split vision into:
+  - frame sources
+  - analysis
+- establish the on-demand frame capture path
+- implement:
+  - `capture_frame`
+  - `capture_region`
+  - `sample_pixel`
+  - `sample_region`
+- define stable interfaces for OCR and detector integration
 
 ### Deliverables
 
-- Multi-device session manager
-- Device state model
-- Concurrent task execution support
+- initial `vision` API domain
+- initial `runtime/vision`
+- unified frame and region models
 
 ### Acceptance Criteria
 
-- The server can manage multiple attached devices
-- Different tasks can run on different devices without state interference
-- Device connection loss does not corrupt unrelated sessions
+- the device side can perform structured frame capture
+- analysis paths consume unified frame models
+- visual execution is no longer hard-bound to one screenshot implementation
 
-## Phase 6: Stability, Testing, And Delivery Readiness
+## Phase 6: Script Runtime And Plugin System
 
 ### Objective
 
-Make the system maintainable, testable, and ready for continuous development.
+Introduce dynamic execution and extensibility without breaking architecture boundaries.
 
 ### Scope
 
-- Define test layers:
+- run scripts through `ScriptX`
+- provide controlled script API facades
+- establish the plugin system:
+  - API extension
+  - runtime/provider extension
+- manage script and plugin lifecycles
+
+### Deliverables
+
+- formal `script_manager` runtime
+- plugin registration and lifecycle system
+- sample scripts and sample plugins
+
+### Acceptance Criteria
+
+- scripts can call controlled APIs
+- plugins can register through explicit extension points
+- scripts and plugins cannot bypass APIs and access low-level internals directly
+
+## Phase 7: Multi-Device Orchestration, Testing, And Delivery
+
+### Objective
+
+Upgrade the project into a sustainable automation platform.
+
+### Scope
+
+- multi-device session management
+- task isolation and scheduling
+- explicit test layering:
   - unit tests
-  - protocol tests
   - integration tests
   - device smoke tests
-- Improve crash recovery and restart behavior
-- Remove temporary build workflow shortcuts where possible
-- Standardize generated-code handling
-- Expand architecture and developer documentation
-- Prepare contributor workflow for new modules
+- build, documentation, and delivery convergence
 
 ### Deliverables
 
-- Test plan and baseline test suite
-- Recovery and retry strategy
-- Cleaned build and generation flow
-- Developer onboarding documentation
+- multi-device orchestration support
+- complete test layering
+- stable delivery pipeline
 
 ### Acceptance Criteria
 
-- A new developer can build the project and run the minimal flow from documentation
-- Core single-device flow is covered by automated validation
-- Regressions in protocol or startup are caught before release
-
-## Milestones
-
-### M1: Single-Device Runtime Ready
-
-- Agent startup is stable
-- Runtime lifecycle is defined
-- Host can deploy and launch agent predictably
-
-### M2: Host-Device Session Established
-
-- `server` exists
-- Host-device session can be created
-- Structured commands and responses work
-
-### M3: Minimum Automation Capability Available
-
-- Input and app control commands are available
-- A minimal Android automation scenario runs end-to-end
-
-### M4: Script Execution Enabled
-
-- `ScriptX` is integrated
-- Scripts can call host APIs
-- Script execution results are observable and controllable
-
-### M5: Multi-Device Management Available
-
-- Multiple devices can be registered and controlled
-- Sessions and tasks are isolated
-
-### M6: Developer-Usable Platform
-
-- Tests, docs, and recovery paths are in place
-- The project is usable for iterative feature development
-
-## Recommended Near-Term Execution Order
-
-The immediate implementation order should be:
-
-1. Harden the device-side `agent` bootstrap and runtime states
-2. Create the `server` module and session protocol
-3. Implement the first structured host-to-device command
-4. Add minimum automation primitives
-5. Integrate the script runtime after the capability API becomes stable
-
-This order avoids building script execution on top of an unstable transport or undefined device API.
-
-## Immediate Backlog
-
-### Priority 0
-
-- Create `server` module scaffold
-- Define protocol schema and transport direction
-- Refactor `agent` bootstrap into explicit startup stages
-- Introduce runtime status reporting object
-
-### Priority 1
-
-- Implement session handshake
-- Implement heartbeat and disconnect handling
-- Add one command path for a device info query
-- Add one command path for a simple input operation
-
-### Priority 2
-
-- Implement app launch and app stop
-- Define capability registry
-- Replace JNI hello-world path with script-loader bootstrap skeleton
-
-## Risks
-
-- `app_process`-based startup is practical but sensitive to packaging and library loading details
-- Native and Kotlin interoperability will become harder to maintain if the boundary is not formalized early
-- Building the script layer before the capability layer is stable will create repeated API churn
-- Multi-device support will increase complexity quickly if session and protocol models are not defined first
-
-## Decisions To Lock Early
-
-The following technical decisions should be confirmed as early as possible:
-
-- Host implementation language for `server`
-- Transport choice for host-device communication
-- Serialization format for protocol messages
-- Primary Android automation backend
-- Script packaging and distribution model
-- Session identity and task identity model
-
-## Success Definition
-
-AutoDroidX should be considered minimally successful when all of the following are true:
-
-- A host machine can discover a device, start the agent, and establish a session
-- The host can send structured automation commands to the device
-- The device can execute commands and report structured results
-- A script can be loaded and call exposed automation APIs
-- The same host can manage more than one device without cross-session interference
+- multi-device tasks do not interfere with each other
+- local testing and device testing are clearly separated
+- architecture docs, development guidelines, and development plans remain synchronized
