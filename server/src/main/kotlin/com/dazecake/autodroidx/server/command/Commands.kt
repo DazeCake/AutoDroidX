@@ -3,14 +3,20 @@ package com.dazecake.autodroidx.server.command
 import com.dazecake.autodroidx.server.adb.AdbDevice
 import com.dazecake.autodroidx.server.protocol.CurrentActivityResponse
 import com.dazecake.autodroidx.server.protocol.AppControlResponse
+import com.dazecake.autodroidx.server.protocol.BenchmarkColorReactionResponse
+import com.dazecake.autodroidx.server.protocol.ColorSearchResponse
 import com.dazecake.autodroidx.server.protocol.DeviceInfoResponse
 import com.dazecake.autodroidx.server.protocol.DumpUiResponse
 import com.dazecake.autodroidx.server.protocol.ForegroundAppResponse
 import com.dazecake.autodroidx.server.protocol.HealthResponse
 import com.dazecake.autodroidx.server.protocol.InputActionResponse
+import com.dazecake.autodroidx.server.protocol.PixelSampleResponse
 import com.dazecake.autodroidx.server.protocol.ProbeAgentResponse
+import com.dazecake.autodroidx.server.protocol.RegionSampleResponse
 import com.dazecake.autodroidx.server.protocol.ScreenshotResponse
 import com.dazecake.autodroidx.server.protocol.SmokeTestResponse
+import com.dazecake.autodroidx.server.protocol.StreamSessionResponse
+import com.dazecake.autodroidx.server.protocol.StreamRecentFramesResponse
 import com.dazecake.autodroidx.server.protocol.UiNodeActionResponse
 import com.dazecake.autodroidx.server.protocol.WaitForAppResponse
 import com.dazecake.autodroidx.server.protocol.WaitForUiTextResponse
@@ -31,6 +37,15 @@ data class HealthCommand(
     val serial: String?,
 ) : ServerCommand
 
+data class AccessibilityDiagnoseCommand(
+    val serial: String?,
+) : ServerCommand
+
+data class AccessibilityAuthorizeCommand(
+    val serial: String?,
+    val mode: String,
+) : ServerCommand
+
 data class CurrentActivityCommand(
     val serial: String?,
 ) : ServerCommand
@@ -41,6 +56,48 @@ data class DumpUiCommand(
 
 data class ScreenshotCommand(
     val serial: String?,
+) : ServerCommand
+
+data class SamplePixelCommand(
+    val serial: String?,
+    val x: Int,
+    val y: Int,
+) : ServerCommand
+
+data class FindColorCommand(
+    val serial: String?,
+    val text: String,
+    val tolerance: Int,
+    val x: Int?,
+    val y: Int?,
+    val x2: Int?,
+    val y2: Int?,
+) : ServerCommand
+
+data class SampleRegionCommand(
+    val serial: String?,
+    val x: Int,
+    val y: Int,
+    val x2: Int,
+    val y2: Int,
+) : ServerCommand
+
+data class StreamStartCommand(
+    val serial: String?,
+    val intervalMs: Int?,
+) : ServerCommand
+
+data class StreamStatusCommand(
+    val serial: String?,
+) : ServerCommand
+
+data class StreamStopCommand(
+    val serial: String?,
+) : ServerCommand
+
+data class StreamRecentCommand(
+    val serial: String?,
+    val limit: Int?,
 ) : ServerCommand
 
 data class LaunchAppCommand(
@@ -135,6 +192,23 @@ data class SmokeSettingsCommand(
     val serial: String?,
 ) : ServerCommand
 
+data class SmokeLauncherCommand(
+    val serial: String?,
+) : ServerCommand
+
+data class SmokeTestAppCommand(
+    val serial: String?,
+) : ServerCommand
+
+data class BenchmarkColorReactionCommand(
+    val serial: String?,
+    val rounds: Int?,
+    val intervalMs: Int?,
+    val timeoutMs: Long?,
+    val tolerance: Int?,
+    val mode: String?,
+) : ServerCommand
+
 sealed interface CommandResult
 
 data class ListDevicesResult(
@@ -153,6 +227,44 @@ data class HealthResult(
     val response: HealthResponse,
 ) : CommandResult
 
+data class AccessibilityDiagnoseResult(
+    val response: AccessibilityDiagnoseResponse,
+) : CommandResult
+
+data class AccessibilityAuthorizeResult(
+    val response: AccessibilityAuthorizeResponse,
+) : CommandResult
+
+data class AccessibilityDiagnoseResponse(
+    val serial: String,
+    val serviceId: String,
+    val installed: Boolean,
+    val configuredEnabled: Boolean,
+    val dumpsysEnabled: Boolean,
+    val binding: Boolean,
+    val bound: Boolean,
+    val settingsAccessibilityEnabled: Boolean,
+    val enabledServicesRaw: String,
+    val runtimeProviders: List<AccessibilityDiagnoseProviderState>,
+)
+
+data class AccessibilityDiagnoseProviderState(
+    val name: String,
+    val enabled: Boolean,
+    val detail: String?,
+)
+
+data class AccessibilityAuthorizeResponse(
+    val serial: String,
+    val requestedMode: String,
+    val effectiveMode: String,
+    val rootAvailable: Boolean,
+    val configureSucceeded: Boolean,
+    val recoveryAttempted: Boolean,
+    val recoverySucceeded: Boolean,
+    val diagnose: AccessibilityDiagnoseResponse,
+)
+
 data class CurrentActivityResult(
     val response: CurrentActivityResponse,
 ) : CommandResult
@@ -167,6 +279,26 @@ data class InputActionResult(
 
 data class ScreenshotResult(
     val response: ScreenshotResponse,
+) : CommandResult
+
+data class PixelSampleResult(
+    val response: PixelSampleResponse,
+) : CommandResult
+
+data class ColorSearchResult(
+    val response: ColorSearchResponse,
+) : CommandResult
+
+data class RegionSampleResult(
+    val response: RegionSampleResponse,
+) : CommandResult
+
+data class StreamSessionResult(
+    val response: StreamSessionResponse,
+) : CommandResult
+
+data class StreamRecentFramesResult(
+    val response: StreamRecentFramesResponse,
 ) : CommandResult
 
 data class AppControlResult(
@@ -191,4 +323,8 @@ data class UiNodeActionResult(
 
 data class SmokeTestResult(
     val response: SmokeTestResponse,
+) : CommandResult
+
+data class BenchmarkColorReactionResult(
+    val response: BenchmarkColorReactionResponse,
 ) : CommandResult

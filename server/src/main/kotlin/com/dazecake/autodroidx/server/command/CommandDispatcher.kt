@@ -17,6 +17,15 @@ class CommandDispatcher(
         is HealthCommand -> HealthResult(
             AgentLauncher(adbClient).health(resolveSerial(command.serial))
         )
+        is AccessibilityDiagnoseCommand -> AccessibilityDiagnoseResult(
+            AgentLauncher(adbClient).accessibilityDiagnose(resolveSerial(command.serial))
+        )
+        is AccessibilityAuthorizeCommand -> AccessibilityAuthorizeResult(
+            AgentLauncher(adbClient).accessibilityAuthorize(
+                serial = resolveSerial(command.serial),
+                requestedMode = command.mode,
+            )
+        )
         is CurrentActivityCommand -> CurrentActivityResult(
             AgentLauncher(adbClient).currentActivity(resolveSerial(command.serial))
         )
@@ -25,6 +34,51 @@ class CommandDispatcher(
         )
         is ScreenshotCommand -> ScreenshotResult(
             AgentLauncher(adbClient).screenshot(resolveSerial(command.serial))
+        )
+        is SamplePixelCommand -> PixelSampleResult(
+            AgentLauncher(adbClient).samplePixel(
+                resolveSerial(command.serial),
+                command.x,
+                command.y,
+            )
+        )
+        is SampleRegionCommand -> RegionSampleResult(
+            AgentLauncher(adbClient).sampleRegion(
+                serial = resolveSerial(command.serial),
+                x = command.x,
+                y = command.y,
+                x2 = command.x2,
+                y2 = command.y2,
+            )
+        )
+        is StreamStartCommand -> StreamSessionResult(
+            AgentLauncher(adbClient).streamStart(
+                serial = resolveSerial(command.serial),
+                intervalMs = command.intervalMs,
+            )
+        )
+        is StreamStatusCommand -> StreamSessionResult(
+            AgentLauncher(adbClient).streamStatus(resolveSerial(command.serial))
+        )
+        is StreamStopCommand -> StreamSessionResult(
+            AgentLauncher(adbClient).streamStop(resolveSerial(command.serial))
+        )
+        is StreamRecentCommand -> StreamRecentFramesResult(
+            AgentLauncher(adbClient).streamRecent(
+                serial = resolveSerial(command.serial),
+                limit = command.limit,
+            )
+        )
+        is FindColorCommand -> ColorSearchResult(
+            AgentLauncher(adbClient).findColor(
+                serial = resolveSerial(command.serial),
+                targetHex = command.text,
+                tolerance = command.tolerance,
+                x = command.x,
+                y = command.y,
+                x2 = command.x2,
+                y2 = command.y2,
+            )
         )
         is LaunchAppCommand -> AppControlResult(
             AgentLauncher(adbClient).launchApp(
@@ -111,6 +165,22 @@ class CommandDispatcher(
         )
         is SmokeSettingsCommand -> SmokeTestResult(
             AgentLauncher(adbClient).smokeSettings(resolveSerial(command.serial))
+        )
+        is SmokeLauncherCommand -> SmokeTestResult(
+            AgentLauncher(adbClient).smokeLauncher(resolveSerial(command.serial))
+        )
+        is SmokeTestAppCommand -> SmokeTestResult(
+            AgentLauncher(adbClient).smokeTestApp(resolveSerial(command.serial))
+        )
+        is BenchmarkColorReactionCommand -> BenchmarkColorReactionResult(
+            AgentLauncher(adbClient).benchmarkColorReaction(
+                serial = resolveSerial(command.serial),
+                rounds = command.rounds,
+                intervalMs = command.intervalMs,
+                timeoutMs = command.timeoutMs,
+                tolerance = command.tolerance,
+                mode = command.mode,
+            )
         )
     }
 

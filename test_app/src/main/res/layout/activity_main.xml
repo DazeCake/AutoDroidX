@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root_layout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/adx_test_bg"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <TextView
+        android:id="@+id/header_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="AutoDroidX Test Bench"
+        android:textColor="@color/adx_test_ink"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:id="@+id/status_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@color/adx_test_panel"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <TextView
+            android:id="@+id/status_primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ready_state=READY tap_count=0 swipe_count=0"
+            android:textColor="@color/adx_test_ink"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/status_secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="input_text= semantic_state=idle"
+            android:textColor="@color/adx_test_ink"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/status_focus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="focus_state=idle"
+            android:textColor="@color/adx_test_ink"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/reset_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:minHeight="0dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
+        android:text="@string/reset_button" />
+
+    <TextView
+        android:id="@+id/input_section_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/input_section_title"
+        android:textColor="@color/adx_test_ink"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/input_target"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:backgroundTint="@color/adx_test_accent"
+        android:hint="@string/input_hint"
+        android:imeOptions="actionDone"
+        android:inputType="text"
+        android:minHeight="0dp"
+        android:padding="10dp"
+        android:textColor="@color/adx_test_ink"
+        android:textColorHint="@color/adx_test_ink" />
+
+    <TextView
+        android:id="@+id/semantic_section_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Semantic Targets"
+        android:textColor="@color/adx_test_ink"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:id="@+id/semantic_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/semantic_button_alpha"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="0dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:text="Alpha" />
+
+        <Space
+            android:layout_width="8dp"
+            android:layout_height="1dp" />
+
+        <Button
+            android:id="@+id/semantic_button_beta"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="0dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:text="Beta" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/vision_section_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Vision Strip"
+        android:textColor="@color/adx_test_ink"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:id="@+id/vision_strip"
+        android:layout_width="match_parent"
+        android:layout_height="24dp"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/vision_block_red"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="#D64B3B" />
+
+        <Space
+            android:layout_width="6dp"
+            android:layout_height="1dp" />
+
+        <View
+            android:id="@+id/vision_block_green"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="#3E9F63" />
+
+        <Space
+            android:layout_width="6dp"
+            android:layout_height="1dp" />
+
+        <View
+            android:id="@+id/vision_block_blue"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="#356FD6" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/frame_probe_section_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Frame Stream Probe"
+        android:textColor="@color/adx_test_ink"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/frame_probe_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="frame_probe_seq=0 frame_probe_hex=#D64B3B frame_probe_running=false"
+        android:textColor="@color/adx_test_ink"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/frame_probe_surface"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginTop="4dp"
+        android:background="#D64B3B" />
+
+    <TextView
+        android:id="@+id/reaction_test_section_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Color Reaction Stress"
+        android:textColor="@color/adx_test_ink"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <FrameLayout
+        android:id="@+id/reaction_test_surface"
+        android:layout_width="match_parent"
+        android:layout_height="116dp"
+        android:layout_marginTop="4dp"
+        android:background="@color/adx_test_panel"
+        android:padding="8dp">
+
+        <View
+            android:id="@+id/reaction_block_1"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#4A5960" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/reaction_test_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="reaction_test_round=1 reaction_test_completed=0 reaction_test_state=idle reaction_test_target_visible=false reaction_test_last_latency_ms=-1 reaction_test_avg_latency_ms=-1 reaction_test_latencies_ms=none"
+        android:textColor="@color/adx_test_ink"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/interaction_section_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Interaction Surface"
+        android:textColor="@color/adx_test_ink"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <FrameLayout
+        android:id="@+id/interaction_surface"
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:layout_marginTop="4dp"
+        android:background="@color/adx_test_accent_soft"
+        android:foreground="?attr/selectableItemBackground">
+
+        <TextView
+            android:id="@+id/interaction_surface_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="Tap or swipe here safely"
+            android:textColor="@color/adx_test_ink"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+</LinearLayout>

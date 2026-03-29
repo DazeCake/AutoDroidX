@@ -3,10 +3,36 @@ package com.dazecake.autodroidx.loader
 import android.annotation.SuppressLint
 import android.os.Build
 import com.dazecake.autodroidx.utils.Log
+import java.nio.ByteBuffer
 
 class JNI {
 
     external fun bootstrap(): String
+    external fun samplePixelRgbaDirect(
+        buffer: ByteBuffer,
+        rowStride: Int,
+        pixelStride: Int,
+        x: Int,
+        y: Int,
+    ): Int
+
+    external fun findColorRgbaDirect(
+        buffer: ByteBuffer,
+        width: Int,
+        height: Int,
+        rowStride: Int,
+        pixelStride: Int,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+        targetRed: Int,
+        targetGreen: Int,
+        targetBlue: Int,
+        tolerance: Int,
+        stepX: Int,
+        stepY: Int,
+    ): LongArray?
 
     fun isLoaded(): Boolean = loaded
 

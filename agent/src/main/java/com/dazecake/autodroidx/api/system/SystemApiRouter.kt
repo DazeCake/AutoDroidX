@@ -1,0 +1,38 @@
+package com.dazecake.autodroidx.api.system
+
+import com.dazecake.autodroidx.api.system.response.FocusedComponentPayload
+import com.dazecake.autodroidx.api.system.response.HealthPayload
+
+/**
+ * 系统 API 路由器。
+ *
+ * 与其它 API 一样，它按 provider 顺序尝试执行，直到得到一个成功结果，
+ * 从而把“能力探测 + 自动回退”的逻辑收敛在 API 内部。
+ */
+internal class SystemApiRouter(
+    private val registry: SystemApiRegistry,
+) {
+    fun health(port: Int): HealthPayload = route("health", { it.canHealth() }) { it.health(port) }
+    fun currentActivity(): FocusedComponentPayload = route("current_activity", { it.canCurrentActivity() }) { it.currentActivity() }
+    fun foregroundApp(): FocusedComponentPayload = route("foreground_app", { it.canForegroundApp() }) { it.foregroundApp() }
+
+    private fun <T> route(
+        command: String,
+        predicate: (SystemApiHandler) -> Boolean,
+        block: (SystemApiHandler) -> T,
+    ): T {
+        val candidates = registry.handlers.filter(predicate)
+        require(candidates.isNotEmpty()) { "No system provider available for $command" }
+
+        var lastError: Throwable? = null
+        for (handler in candidates) {
+            val result = runCatching { block(handler) }
+            if (result.isSuccess) {
+                return result.getOrThrow()
+            }
+            lastError = result.exceptionOrNull()
+        }
+
+        throw (lastError ?: error("No system provider available for $command"))
+    }
+}

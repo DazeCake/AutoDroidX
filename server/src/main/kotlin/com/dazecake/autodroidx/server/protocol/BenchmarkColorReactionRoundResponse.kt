@@ -1,0 +1,26 @@
+package com.dazecake.autodroidx.server.protocol
+
+data class BenchmarkColorReactionRoundResponse(
+    val roundIndex: Int,
+    val targetVisibleAtMs: Long,
+    val detectedAtMs: Long,
+    val clickDispatchedAtMs: Long,
+    val clickCompletedAtMs: Long,
+    val agentObservationLatencyMs: Long,
+    val agentActionLatencyMs: Long,
+    val endToEndLatencyMs: Long,
+    val findColorLatencyMs: Long,
+    val frameAcquireWaitMs: Long,
+    val frameAnalysisMs: Long,
+    val roiLastFrameIntervalMs: Long,
+    val roiAverageFrameIntervalMs: Long,
+    val clickDispatchLatencyMs: Long,
+    val clickCompletionLatencyMs: Long,
+    val targetVisibleUiFps: Int,
+    val clickCompletedUiFps: Int,
+    val matchedX: Int,
+    val matchedY: Int,
+    val matchedHex: String,
+    val frameSourceType: String,
+    val clickProvider: String,
+)

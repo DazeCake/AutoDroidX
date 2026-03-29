@@ -1,0 +1,53 @@
+package com.dazecake.autodroidx.runtime.vision
+
+data class AtomicPixelSampleResult(
+    val providerName: String,
+    val frameSourceType: String,
+    val format: String,
+    val bytes: Int,
+    val sequence: Long,
+    val x: Int,
+    val y: Int,
+    val color: RgbColor,
+)
+
+data class AtomicColorMatchResult(
+    val providerName: String,
+    val frameSourceType: String,
+    val format: String,
+    val bytes: Int,
+    val sequence: Long,
+    val frameAcquireWaitMs: Long,
+    val frameAnalysisMs: Long,
+    val target: RgbColor,
+    val tolerance: Int,
+    val matched: Boolean,
+    val x: Int?,
+    val y: Int?,
+    val color: RgbColor?,
+)
+
+data class AtomicWaitPixelResult(
+    val providerName: String,
+    val frameSourceType: String,
+    val format: String,
+    val bytes: Int,
+    val sequence: Long,
+    val frameAcquireWaitMs: Long,
+    val frameAnalysisMs: Long,
+    val matchedFrameElapsedMs: Long,
+    val roiLastFrameIntervalMs: Long,
+    val roiAverageFrameIntervalMs: Long,
+    val matched: Boolean,
+    val x: Int?,
+    val y: Int?,
+    val color: RgbColor?,
+)
+
+interface AtomicVisionRuntime {
+    fun isAvailable(): Boolean
+    fun samplePixel(x: Int, y: Int): AtomicPixelSampleResult?
+    fun findColor(target: RgbColor, tolerance: Int, x: Int?, y: Int?, x2: Int?, y2: Int?): AtomicColorMatchResult?
+    fun waitPixel(target: RgbColor, tolerance: Int, x: Int, y: Int, timeoutMs: Long, pollMs: Long = 4L): AtomicWaitPixelResult?
+    fun stateSnapshot(): RootVideoBridgeStateSnapshot? = null
+}

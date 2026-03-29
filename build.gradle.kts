@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.androidApplication) apply false
     alias(libs.plugins.jetbrainsKotlinAndroid) apply false
     alias(libs.plugins.jetbrainsKotlinJvm) apply false
+    alias(libs.plugins.jetbrainsKotlinSerialization) apply false
     alias(libs.plugins.androidLibrary) apply false
 }
 
@@ -55,6 +56,7 @@ val deviceSmokeTest = tasks.register("device_smoke_test") {
     dependsOn(":agent:assembleDebug")
     dependsOn(":server:installDist")
     dependsOn(":server:test")
+    dependsOn(":test_app:assembleDebug")
 
     doLast {
         val localProperties = project.loadAutoDroidXProperties()
@@ -67,27 +69,43 @@ val deviceSmokeTest = tasks.register("device_smoke_test") {
         Files.createDirectories(reportDirectory.toPath())
         val reportFile = reportDirectory.resolve("report.txt")
 
+        fun logStep(message: String) {
+            println("🧪 [真机冒烟测试] $message")
+        }
+
+        fun logOk(message: String) {
+            println("✅ [真机冒烟测试] $message")
+        }
+
+        fun logWarn(message: String) {
+            println("⚠️ [真机冒烟测试] $message")
+        }
+
         fun runProcess(
             name: String,
             command: List<String>,
+            displayName: String = name,
             environment: Map<String, String> = emptyMap(),
         ): String {
+            logStep("执行 $displayName")
             val process = try {
                 ProcessBuilder(command)
                     .directory(project.projectDir)
                     .apply {
                         val processEnvironment = environment()
+                        processEnvironment.putIfAbsent("LANG", "en_US.UTF-8")
+                        processEnvironment.putIfAbsent("LC_ALL", "en_US.UTF-8")
                         environment.forEach { (key, value) -> processEnvironment[key] = value }
                     }
                     .start()
             } catch (error: IOException) {
                 throw GradleException(
                     buildString {
-                        append("$name failed to start command '${command.first()}'. ")
-                        append("Configure autodroidx.properties in the project root, ")
-                        append("or pass -Pautodroidx.adb=/path/to/adb / -Pautodroidx.java=/path/to/java, ")
-                        append("or export ADB / JAVA_CMD. ")
-                        append("Original error: ${error.message}")
+                        append("$displayName 启动失败，无法执行命令 '${command.first()}'. ")
+                        append("请在项目根目录配置 autodroidx.properties，")
+                        append("或传入 -Pautodroidx.adb=/path/to/adb / -Pautodroidx.java=/path/to/java，")
+                        append("或导出环境变量 ADB / JAVA_CMD。")
+                        append("原始错误: ${error.message}")
                     },
                     error,
                 )
@@ -111,8 +129,10 @@ val deviceSmokeTest = tasks.register("device_smoke_test") {
             }
             reportFile.appendText(combined)
             if (exitCode != 0) {
-                throw GradleException("$name failed. See ${reportFile.absolutePath}")
+                logWarn("$displayName 失败，详见 ${reportFile.absolutePath}")
+                throw GradleException("$displayName 失败，详见 ${reportFile.absolutePath}")
             }
+            logOk("$displayName 完成")
             return stdoutText
         }
 
@@ -124,24 +144,31 @@ val deviceSmokeTest = tasks.register("device_smoke_test") {
                 appendLine()
             }
         )
+        logStep("准备真机冒烟测试环境")
 
         val adbDevicesOutput = runProcess(
             name = "adb_devices",
             command = listOf(adbExecutable, "devices"),
+            displayName = "检查在线设备",
         )
         val resolvedSerial = requestedSerial ?: run {
             val connected = parseConnectedSerials(adbDevicesOutput)
-            require(connected.isNotEmpty()) { "No online adb devices found." }
+            require(connected.isNotEmpty()) { "未发现在线 adb 设备。" }
             require(connected.size == 1) {
-                "Multiple online adb devices found (${connected.joinToString(", ")}). Use -Pautodroidx.serial=<serial>."
+                "检测到多个在线 adb 设备（${connected.joinToString(", ")}），请使用 -Pautodroidx.serial=<serial> 指定目标设备。"
             }
             connected.first()
         }
         reportFile.appendText("resolvedSerial: $resolvedSerial\n\n")
+        logOk("当前设备: $resolvedSerial")
 
         val agentApk = layout.projectDirectory.file("agent/build/outputs/apk/debug/agent-debug.apk").asFile
         require(agentApk.exists()) {
-            "Missing agent APK at ${agentApk.absolutePath}. Run :agent:assembleDebug first."
+            "未找到 agent APK: ${agentApk.absolutePath}，请先执行 :agent:assembleDebug。"
+        }
+        val testAppApk = layout.projectDirectory.file("test_app/build/outputs/apk/debug/test_app-debug.apk").asFile
+        require(testAppApk.exists()) {
+            "未找到测试应用 APK: ${testAppApk.absolutePath}，请先执行 :test_app:assembleDebug。"
         }
 
         runProcess(
@@ -154,25 +181,43 @@ val deviceSmokeTest = tasks.register("device_smoke_test") {
                 agentApk.absolutePath,
                 "/data/local/tmp/autodroidx-agent.jar",
             ),
+            displayName = "推送 agent 产物",
+        )
+
+        runProcess(
+            name = "install_test_app",
+            command = listOf(
+                adbExecutable,
+                "-s",
+                resolvedSerial,
+                "install",
+                "-r",
+                testAppApk.absolutePath,
+            ),
+            displayName = "安装测试应用",
         )
 
         val javaExecutable = project.resolveJavaExecutable()
         val serverLibDirectory = layout.projectDirectory.dir("server/build/install/server/lib").asFile
         require(serverLibDirectory.exists()) {
-            "Missing server installDist output at ${serverLibDirectory.absolutePath}. Run :server:installDist first."
+            "未找到 server installDist 输出: ${serverLibDirectory.absolutePath}，请先执行 :server:installDist。"
         }
         val classpath = serverLibDirectory.listFiles()
             ?.filter { it.isFile && it.extension == "jar" }
             ?.sortedBy { it.name }
             ?.joinToString(File.pathSeparator) { it.absolutePath }
             ?: ""
-        require(classpath.isNotBlank()) { "No server jars found in ${serverLibDirectory.absolutePath}" }
+        require(classpath.isNotBlank()) { "在 ${serverLibDirectory.absolutePath} 下未找到 server jar。" }
 
-        fun runServerCommand(name: String, vararg args: String) {
+        fun runServerCommand(name: String, displayName: String, vararg args: String) {
             runProcess(
                 name = name,
+                displayName = displayName,
                 command = buildList {
                     add(javaExecutable)
+                    add("-Dfile.encoding=UTF-8")
+                    add("-Dstdout.encoding=UTF-8")
+                    add("-Dstderr.encoding=UTF-8")
                     add("-cp")
                     add(classpath)
                     add("com.dazecake.autodroidx.server.MainKt")
@@ -183,17 +228,17 @@ val deviceSmokeTest = tasks.register("device_smoke_test") {
             )
         }
 
-        runServerCommand("server_health", "health")
-        runServerCommand("server_device_info", "device_info")
-        runServerCommand("server_launch_settings", "launch_app", "--package", "com.android.settings")
-        runServerCommand("server_wait_settings_foreground", "wait_for_foreground_app", "--package", "com.android.settings", "--timeout-ms", "5000")
-        runServerCommand("server_wait_ui_text_google", "wait_for_ui_text", "--text", "Google", "--timeout-ms", "5000")
-        runServerCommand("server_screenshot", "screenshot")
-        runServerCommand("server_smoke_settings", "smoke_settings")
-        runServerCommand("server_home", "home")
+        logStep("执行 server 侧冒烟检查")
+        runServerCommand("server_health", "健康检查", "health")
+        runServerCommand("server_device_info", "设备信息检查", "device_info")
+        runServerCommand("server_home", "返回桌面检查", "home")
+        runServerCommand("server_screenshot", "截图检查", "screenshot")
+        runServerCommand("server_smoke_test_app", "测试应用冒烟场景", "smoke_test_app")
+        runServerCommand("server_smoke_launcher", "桌面冒烟场景", "smoke_launcher")
 
         reportFile.appendText("result: SUCCESS\n")
-        println("Device smoke test report: ${reportFile.absolutePath}")
+        logOk("所有冒烟检查均已通过")
+        println("📄 真机冒烟测试报告: ${reportFile.absolutePath}")
     }
 }
 

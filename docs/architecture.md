@@ -359,13 +359,85 @@ Vision must be split into two layers:
 - frame sources
 - analysis
 
+The frame-source layer must be further split into two independent modes:
+
+- `snapshot_mode`
+- `stream_mode`
+
+These are peer modes, not simply slower and faster implementations of the same path.
+
 ### Frame Sources
 
 Responsible for obtaining images or frames:
 
-- root frame source
-- shell screenshot frame source
-- future native high-throughput frame source
+- `snapshot_mode`
+  - request-driven single-frame capture
+  - one request maps to one capture
+  - acts as the stable default path and the final fallback path
+  - current typical sources:
+    - root `screencap`
+    - shell `screencap`
+- `stream_mode`
+  - continuous frame acquisition
+  - keeps producing frames into a buffer after startup
+  - exists for high-frequency capture, continuous pixel analysis, OCR/YOLO preprocessing, and game automation
+  - current reserved sources:
+    - `surface_control_frame_source`
+    - `surface_flinger_frame_source`
+    - native streaming frame sources
+
+### `snapshot_mode`
+
+`snapshot_mode` is responsible for:
+
+- handling one-shot frame capture requests
+- returning a complete single frame
+- avoiding long-lived frame timing state
+- supporting stable low-frequency visual calls
+
+It is appropriate for:
+
+- `sample_pixel`
+- `sample_region`
+- low-frequency `find_color`
+- one-shot OCR
+- smoke tests and diagnostics
+
+### `stream_mode`
+
+`stream_mode` is responsible for:
+
+- starting a continuous capture session
+- writing frames into a `frame_buffer`
+- exposing the latest frame or recent frame windows
+- supporting explicit subscription and shutdown
+
+It is appropriate for:
+
+- high-frequency color monitoring
+- game-scene state detection
+- continuous template matching
+- OCR/YOLO streaming input
+- frame-to-frame change analysis
+
+Current implementation constraints:
+
+- `stream_session` already supports the `start/status/stop` lifecycle
+- `surface_control_frame_source` has entered the experimental implementation stage and now prefers reflection-based capture through a persistent mirror session
+- when `surface_control_frame_source` hangs or times out, it must trip fast and degrade cleanly so `stream_mode` itself is not stalled
+- `snapshot_bridge_stream_source` still provides a functional bridge for `stream_mode`, keeping session control, analysis routing, and fallback behavior available while the experimental high-performance source is refined
+- the primary `stream_mode` path must keep frames in memory and must not depend on PNG persistence, `adb pull`, or disk round-trips
+- continuous analysis should consume raw pixel buffers such as `rgba_8888` before considering any `Bitmap` or file-based fallback path
+
+### Relationship Between The Two Modes
+
+- `snapshot_mode` is the stable primary path and the final fallback path
+- `stream_mode` is the high-performance primary path
+- when `stream_mode` is unavailable, unauthorized, or unstable, vision APIs must fall back automatically to `snapshot_mode`
+- the analysis layer must support consuming:
+  - a single frame
+  - the latest frame
+  - a recent frame sequence
 
 ### Analysis
 
@@ -377,7 +449,84 @@ Responsible for consuming frames:
 - OCR adapters
 - detector adapters
 
-The first stage should default to on-demand frame capture. Continuous frame streaming can be added later.
+The analysis layer must stay decoupled from frame-source mode:
+
+- image analysis must not live in `server`
+- analysis logic must not be hard-bound to a single frame-source implementation
+- the same analysis APIs must be able to consume:
+  - single frames from `snapshot_mode`
+  - the latest frame or buffered frames from `stream_mode`
+
+## Vision Runtime Structure
+
+```mermaid
+flowchart LR
+    subgraph VisionRuntime["runtime/vision"]
+        direction LR
+
+        subgraph SnapshotMode["snapshot_mode"]
+            SnapshotPipeline["snapshot_frame_source_pipeline"]
+            RootSnapshot["root_screencap_frame_source"]
+            ShellSnapshot["shell_screencap_frame_source"]
+        end
+
+        subgraph StreamMode["stream_mode"]
+            StreamPipeline["stream_frame_source_pipeline"]
+            SurfaceControl["surface_control_frame_source"]
+            SurfaceFlinger["surface_flinger_frame_source"]
+            NativeStream["native_stream_frame_source"]
+            FrameBuffer["frame_buffer"]
+            PixelBuffer["pixel_buffer / rgba_8888"]
+        end
+
+        Analysis["frame_analysis"]
+        Semantic["semantic / OCR / detector"]
+    end
+
+    RootSnapshot --> SnapshotPipeline
+    ShellSnapshot --> SnapshotPipeline
+
+    SurfaceControl --> StreamPipeline
+    SurfaceFlinger --> StreamPipeline
+    NativeStream --> StreamPipeline
+    StreamPipeline --> PixelBuffer
+    PixelBuffer --> FrameBuffer
+
+    SnapshotPipeline --> Analysis
+    FrameBuffer --> Analysis
+    Analysis --> Semantic
+```
+
+### Current `stream_mode` Main Path
+
+- `surface_control_frame_source`
+  - establishes a hidden-API-backed persistent mirror session when available
+  - consumes frames continuously from `ImageReader`
+  - emits raw `rgba_8888` pixel buffers directly
+- `frame_buffer`
+  - keeps recent metadata and in-memory frame references
+  - powers `latest_frame` and `recent_frames`
+- `frame_analysis`
+  - should sample pixels and run color matching directly from raw buffers first
+  - should fall back to `Bitmap` or file decoding only when needed
+
+### Vision API And The Two Modes
+
+- `capture_frame`
+  - defaults to `snapshot_mode`
+- `sample_pixel`
+  - defaults to single-frame analysis
+  - may consume the latest frame when an active stream session exists
+- `sample_region`
+  - defaults to single-frame analysis
+  - may consume the latest frame when an active stream session exists
+- future continuous vision APIs
+  - must prefer `stream_mode`
+  - for example:
+    - `watch_color`
+    - `watch_region`
+    - `watch_text_region`
+    - `watch_detector_region`
 
 ## Shell / ADB Positioning
 
@@ -432,6 +581,10 @@ agent
 │  ├─ accessibility
 │  ├─ root
 │  ├─ vision
+│  │  ├─ snapshot
+│  │  ├─ stream
+│  │  ├─ analysis
+│  │  └─ common
 │  ├─ shell
 │  └─ common
 ├─ transport

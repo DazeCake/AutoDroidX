@@ -6,21 +6,35 @@ import com.dazecake.autodroidx.server.command.CommandResultFormatter
 import com.dazecake.autodroidx.server.command.CurrentActivityCommand
 import com.dazecake.autodroidx.server.command.DeviceInfoCommand
 import com.dazecake.autodroidx.server.command.DumpUiCommand
+import com.dazecake.autodroidx.server.command.FindColorCommand
 import com.dazecake.autodroidx.server.command.ForegroundAppCommand
 import com.dazecake.autodroidx.server.command.HealthCommand
+import com.dazecake.autodroidx.server.command.AccessibilityDiagnoseCommand
+import com.dazecake.autodroidx.server.command.AccessibilityAuthorizeCommand
 import com.dazecake.autodroidx.server.command.InputKeyeventCommand
 import com.dazecake.autodroidx.server.command.InputSwipeCommand
 import com.dazecake.autodroidx.server.command.InputTapCommand
 import com.dazecake.autodroidx.server.command.InputTextCommand
 import com.dazecake.autodroidx.server.command.LaunchAppCommand
 import com.dazecake.autodroidx.server.command.ListDevicesCommand
+import com.dazecake.autodroidx.server.command.SamplePixelCommand
+import com.dazecake.autodroidx.server.command.SampleRegionCommand
 import com.dazecake.autodroidx.server.command.BackCommand
 import com.dazecake.autodroidx.server.command.HomeCommand
 import com.dazecake.autodroidx.server.command.ProbeAgentCommand
 import com.dazecake.autodroidx.server.command.RecentAppsCommand
 import com.dazecake.autodroidx.server.command.ScreenshotCommand
+import com.dazecake.autodroidx.server.command.SmokeLauncherCommand
 import com.dazecake.autodroidx.server.command.SmokeSettingsCommand
+import com.dazecake.autodroidx.server.command.SmokeTestAppCommand
+import com.dazecake.autodroidx.server.command.BenchmarkColorReactionCommand
+import com.dazecake.autodroidx.server.command.SmokeTestResult
+import kotlin.system.exitProcess
 import com.dazecake.autodroidx.server.command.StopAppCommand
+import com.dazecake.autodroidx.server.command.StreamStartCommand
+import com.dazecake.autodroidx.server.command.StreamRecentCommand
+import com.dazecake.autodroidx.server.command.StreamStatusCommand
+import com.dazecake.autodroidx.server.command.StreamStopCommand
 import com.dazecake.autodroidx.server.command.TapUiResourceIdCommand
 import com.dazecake.autodroidx.server.command.TapUiTextCommand
 import com.dazecake.autodroidx.server.command.WaitForActivityCommand
@@ -39,9 +53,42 @@ fun main(args: Array<String>) {
         ServerOptions.Command.PROBE -> dispatcher.execute(ProbeAgentCommand(options.serial))
         ServerOptions.Command.DEVICE_INFO -> dispatcher.execute(DeviceInfoCommand(options.serial))
         ServerOptions.Command.HEALTH -> dispatcher.execute(HealthCommand(options.serial))
+        ServerOptions.Command.ACCESSIBILITY_DIAGNOSE -> dispatcher.execute(AccessibilityDiagnoseCommand(options.serial))
+        ServerOptions.Command.ACCESSIBILITY_AUTHORIZE -> dispatcher.execute(
+            AccessibilityAuthorizeCommand(options.serial, options.mode ?: "auto")
+        )
         ServerOptions.Command.CURRENT_ACTIVITY -> dispatcher.execute(CurrentActivityCommand(options.serial))
         ServerOptions.Command.DUMP_UI -> dispatcher.execute(DumpUiCommand(options.serial))
         ServerOptions.Command.SCREENSHOT -> dispatcher.execute(ScreenshotCommand(options.serial))
+        ServerOptions.Command.SAMPLE_PIXEL -> dispatcher.execute(
+            SamplePixelCommand(options.serial, options.x!!, options.y!!)
+        )
+        ServerOptions.Command.SAMPLE_REGION -> dispatcher.execute(
+            SampleRegionCommand(options.serial, options.x!!, options.y!!, options.x2!!, options.y2!!)
+        )
+        ServerOptions.Command.STREAM_START -> dispatcher.execute(
+            StreamStartCommand(options.serial, options.intervalMs)
+        )
+        ServerOptions.Command.STREAM_STATUS -> dispatcher.execute(
+            StreamStatusCommand(options.serial)
+        )
+        ServerOptions.Command.STREAM_STOP -> dispatcher.execute(
+            StreamStopCommand(options.serial)
+        )
+        ServerOptions.Command.STREAM_RECENT -> dispatcher.execute(
+            StreamRecentCommand(options.serial, options.limit)
+        )
+        ServerOptions.Command.FIND_COLOR -> dispatcher.execute(
+            FindColorCommand(
+                serial = options.serial,
+                text = options.text!!,
+                tolerance = options.tolerance ?: 18,
+                x = options.x,
+                y = options.y,
+                x2 = options.x2,
+                y2 = options.y2,
+            )
+        )
         ServerOptions.Command.LAUNCH_APP -> dispatcher.execute(
             LaunchAppCommand(options.serial, options.packageName!!, options.activityName)
         )
@@ -72,6 +119,22 @@ fun main(args: Array<String>) {
         ServerOptions.Command.SMOKE_SETTINGS -> dispatcher.execute(
             SmokeSettingsCommand(options.serial)
         )
+        ServerOptions.Command.SMOKE_LAUNCHER -> dispatcher.execute(
+            SmokeLauncherCommand(options.serial)
+        )
+        ServerOptions.Command.SMOKE_TEST_APP -> dispatcher.execute(
+            SmokeTestAppCommand(options.serial)
+        )
+        ServerOptions.Command.BENCHMARK_COLOR_REACTION -> dispatcher.execute(
+            BenchmarkColorReactionCommand(
+                serial = options.serial,
+                rounds = options.rounds,
+                intervalMs = options.intervalMs,
+                timeoutMs = options.timeoutMs,
+                tolerance = options.tolerance,
+                mode = options.mode,
+            )
+        )
         ServerOptions.Command.INPUT_TAP -> dispatcher.execute(
             InputTapCommand(options.serial, options.x!!, options.y!!)
         )
@@ -90,4 +153,8 @@ fun main(args: Array<String>) {
     }
 
     println(CommandResultFormatter.format(result))
+
+    if (result is SmokeTestResult && !result.response.success) {
+        exitProcess(1)
+    }
 }

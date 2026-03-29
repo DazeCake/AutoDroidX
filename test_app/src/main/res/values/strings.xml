@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">AutoDroidX Test App</string>
+    <string name="status_ready">READY</string>
+    <string name="status_none">none</string>
+    <string name="reset_button">Reset State</string>
+    <string name="focus_input_button">Focus Input</string>
+    <string name="tap_surface_title">Tap Surface</string>
+    <string name="swipe_surface_title">Swipe Surface</string>
+    <string name="input_section_title">Input Field</string>
+    <string name="input_hint">Type here by automation</string>
+    <string name="surface_hint_tap">Tap here safely</string>
+    <string name="surface_hint_swipe">Swipe here safely</string>
+</resources>

@@ -7,6 +7,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -20,12 +21,23 @@ class AgentSession(
     private val remotePort: Int = DEFAULT_REMOTE_PORT
 
     fun start() {
+        val artifactUpdated = adbClient.ensureAgentArtifact(serial)
+        if (artifactUpdated) {
+            adbClient.stopServe(serial, remotePort)
+        }
         adbClient.forward(serial, localPort, remotePort)
         if (isReady()) {
             return
         }
-        adbClient.startServe(serial, remotePort)
-        waitUntilReady()
+
+        synchronized(lockFor(serial)) {
+            if (isReady()) {
+                return
+            }
+
+            adbClient.startServe(serial, remotePort)
+            waitUntilReady()
+        }
     }
 
     fun request(command: String, payload: JsonObject = JsonObject(emptyMap())): JsonObject =
@@ -52,7 +64,13 @@ class AgentSession(
             }
             Thread.sleep(250)
         }
-        error("Timed out waiting for agent session to become ready.")
+
+        val logTail = adbClient.readAgentServerLog(serial)
+            .lines()
+            .takeLast(20)
+            .joinToString("\n")
+            .ifBlank { "<empty>" }
+        error("Timed out waiting for agent session to become ready. agent_log_tail:\n$logTail")
     }
 
     private fun isReady(): Boolean =
@@ -66,5 +84,8 @@ class AgentSession(
 
     private companion object {
         const val DEFAULT_REMOTE_PORT: Int = 27183
+        val START_LOCKS: MutableMap<String, Any> = ConcurrentHashMap()
+
+        fun lockFor(serial: String): Any = START_LOCKS.computeIfAbsent(serial) { Any() }
     }
 }

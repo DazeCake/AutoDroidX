@@ -39,6 +39,13 @@ data class HealthResponse(
     val sdkInt: Int,
     val primaryAbi: String,
     val capabilities: List<String>,
+    val runtimeProviders: List<RuntimeProviderState>,
+)
+
+data class RuntimeProviderState(
+    val name: String,
+    val enabled: Boolean,
+    val detail: String?,
 )
 
 data class CurrentActivityResponse(
@@ -69,10 +76,99 @@ data class InputActionResponse(
 data class ScreenshotResponse(
     val protocolVersion: ProtocolVersion,
     val serial: String,
+    val provider: String,
+    val frameSourceType: String?,
     val format: String,
     val bytes: Int,
     val remotePath: String,
     val localPath: String,
+)
+
+data class PixelSampleResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val x: Int,
+    val y: Int,
+    val red: Int,
+    val green: Int,
+    val blue: Int,
+    val hex: String,
+    val provider: String,
+    val frameSourceType: String?,
+    val localPath: String,
+)
+
+data class ColorSearchResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val targetHex: String,
+    val tolerance: Int,
+    val matched: Boolean,
+    val x: Int?,
+    val y: Int?,
+    val red: Int?,
+    val green: Int?,
+    val blue: Int?,
+    val hex: String?,
+    val provider: String,
+    val frameSourceType: String?,
+    val localPath: String,
+)
+
+data class RegionSampleResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val x: Int,
+    val y: Int,
+    val x2: Int,
+    val y2: Int,
+    val width: Int,
+    val height: Int,
+    val sampleCount: Int,
+    val red: Int,
+    val green: Int,
+    val blue: Int,
+    val hex: String,
+    val provider: String,
+    val frameSourceType: String?,
+    val localPath: String,
+)
+
+data class StreamSessionResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val running: Boolean,
+    val intervalMs: Int,
+    val capturedFrames: Long,
+    val bufferedFrames: Int,
+    val lastCaptureEpochMs: Long?,
+    val lastFrameIntervalMs: Long?,
+    val averageFrameIntervalMs: Long?,
+    val averageCaptureDurationMs: Long?,
+    val maxCaptureDurationMs: Long?,
+    val latestProvider: String?,
+    val latestFrameSourceType: String?,
+    val lastError: String?,
+)
+
+data class StreamFrameMetadataResponse(
+    val sequence: Long,
+    val capturedAtEpochMs: Long,
+    val provider: String,
+    val frameSourceType: String,
+    val format: String,
+    val bytes: Int,
+    val hasBitmap: Boolean,
+    val remotePath: String?,
+)
+
+data class StreamRecentFramesResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val running: Boolean,
+    val requestedLimit: Int,
+    val availableFrames: Int,
+    val frames: List<StreamFrameMetadataResponse>,
 )
 
 data class ForegroundAppResponse(

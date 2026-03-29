@@ -1,6 +1,8 @@
 package com.dazecake.autodroidx.server.runtime
 
 import com.dazecake.autodroidx.server.protocol.AppControlResponse
+import com.dazecake.autodroidx.server.protocol.BenchmarkColorReactionResponse
+import com.dazecake.autodroidx.server.protocol.BenchmarkColorReactionRoundResponse
 import com.dazecake.autodroidx.server.protocol.CurrentActivityResponse
 import com.dazecake.autodroidx.server.protocol.DeviceInfoResponse
 import com.dazecake.autodroidx.server.protocol.DumpUiResponse
@@ -8,8 +10,13 @@ import com.dazecake.autodroidx.server.protocol.ForegroundAppResponse
 import com.dazecake.autodroidx.server.protocol.HealthResponse
 import com.dazecake.autodroidx.server.protocol.InputActionResponse
 import com.dazecake.autodroidx.server.protocol.ProtocolVersion
+import com.dazecake.autodroidx.server.protocol.RuntimeProviderState
 import com.dazecake.autodroidx.server.protocol.RuntimeMetadataDto
 import com.dazecake.autodroidx.server.protocol.ScreenshotResponse
+import com.dazecake.autodroidx.server.protocol.StreamSessionResponse
+import com.dazecake.autodroidx.server.protocol.StreamRecentFramesResponse
+import com.dazecake.autodroidx.server.protocol.StreamFrameMetadataResponse
+import com.dazecake.autodroidx.server.protocol.UiNodeActionResponse
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -65,6 +72,13 @@ object ResultFrameParser {
             sdkInt = payload.requireInt("sdkInt"),
             primaryAbi = payload.requireString("primaryAbi"),
             capabilities = payload.requireStringList("capabilities"),
+            runtimeProviders = payload.optionalObjectList("runtimeProviders").map { item ->
+                RuntimeProviderState(
+                    name = item.requireString("name"),
+                    enabled = item.requireBoolean("enabled"),
+                    detail = item.optionalString("detail"),
+                )
+            },
         )
     }
 
@@ -110,9 +124,11 @@ object ResultFrameParser {
         return ScreenshotResponse(
             protocolVersion = ProtocolVersion.CURRENT,
             serial = serial,
+            provider = payload.requireString("provider"),
+            frameSourceType = payload.optionalString("frameSourceType"),
             format = payload.requireString("format"),
             bytes = payload.requireInt("bytes"),
-            remotePath = payload.requireString("remotePath"),
+            remotePath = payload.optionalString("remotePath").orEmpty(),
             localPath = "",
         )
     }
@@ -129,6 +145,49 @@ object ResultFrameParser {
         )
     }
 
+    fun parseStreamSession(serial: String, frame: JsonObject, command: String): StreamSessionResponse {
+        val payload = requireOkPayload(frame, command)
+        return StreamSessionResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            running = payload.requireBoolean("running"),
+            intervalMs = payload.requireInt("intervalMs"),
+            capturedFrames = payload.requireLong("capturedFrames"),
+            bufferedFrames = payload.requireInt("bufferedFrames"),
+            lastCaptureEpochMs = payload.optionalLong("lastCaptureEpochMs")?.takeIf { it > 0L },
+            lastFrameIntervalMs = payload.optionalLong("lastFrameIntervalMs")?.takeIf { it >= 0L },
+            averageFrameIntervalMs = payload.optionalLong("averageFrameIntervalMs")?.takeIf { it >= 0L },
+            averageCaptureDurationMs = payload.optionalLong("averageCaptureDurationMs")?.takeIf { it >= 0L },
+            maxCaptureDurationMs = payload.optionalLong("maxCaptureDurationMs")?.takeIf { it >= 0L },
+            latestProvider = payload.optionalString("latestProvider"),
+            latestFrameSourceType = payload.optionalString("latestFrameSourceType"),
+            lastError = payload.optionalString("lastError"),
+        )
+    }
+
+    fun parseStreamRecent(serial: String, frame: JsonObject): StreamRecentFramesResponse {
+        val payload = requireOkPayload(frame, "stream_recent")
+        return StreamRecentFramesResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            running = payload.requireBoolean("running"),
+            requestedLimit = payload.requireInt("requestedLimit"),
+            availableFrames = payload.requireInt("availableFrames"),
+            frames = payload.optionalObjectList("frames").map { item ->
+                StreamFrameMetadataResponse(
+                    sequence = item.requireLong("sequence"),
+                    capturedAtEpochMs = item.requireLong("capturedAtEpochMs"),
+                    provider = item.requireString("provider"),
+                    frameSourceType = item.requireString("frameSourceType"),
+                    format = item.requireString("format"),
+                    bytes = item.requireInt("bytes"),
+                    hasBitmap = item.requireBoolean("hasBitmap"),
+                    remotePath = item.optionalString("remotePath"),
+                )
+            },
+        )
+    }
+
     fun parseForegroundApp(serial: String, frame: JsonObject): ForegroundAppResponse {
         val payload = requireOkPayload(frame, "foreground_app")
         return ForegroundAppResponse(
@@ -138,6 +197,93 @@ object ResultFrameParser {
             activityName = payload.optionalString("activityName"),
             componentName = payload.optionalString("componentName"),
             source = payload.requireString("source"),
+        )
+    }
+
+    fun parseUiNodeAction(serial: String, frame: JsonObject, command: String): UiNodeActionResponse {
+        val payload = requireOkPayload(frame, command)
+        return UiNodeActionResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            command = command,
+            selectorType = payload.requireString("selectorType"),
+            selectorValue = payload.requireString("selectorValue"),
+            matched = payload.requireBoolean("matched"),
+            index = payload.requireInt("index"),
+            x = payload.optionalInt("x"),
+            y = payload.optionalInt("y"),
+            bounds = payload.optionalString("bounds"),
+            text = payload.optionalString("text"),
+            resourceId = payload.optionalString("resourceId"),
+        )
+    }
+
+    fun parseBenchmarkColorReaction(
+        serial: String,
+        frame: JsonObject,
+        markdownReportPath: String,
+    ): BenchmarkColorReactionResponse {
+        val payload = requireOkPayload(frame, "benchmark_color_reaction")
+        return BenchmarkColorReactionResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            packageName = payload.requireString("packageName"),
+            success = payload.requireBoolean("success"),
+            rounds = payload.requireInt("rounds"),
+            completedRounds = payload.requireInt("completedRounds"),
+            streamIntervalMs = payload.requireInt("streamIntervalMs"),
+            targetHex = payload.requireString("targetHex"),
+            tolerance = payload.requireInt("tolerance"),
+            totalDurationMs = payload.requireLong("totalDurationMs"),
+            averageAgentObservationLatencyMs = payload.requireLong("averageAgentObservationLatencyMs"),
+            averageAgentActionLatencyMs = payload.requireLong("averageAgentActionLatencyMs"),
+            averageEndToEndLatencyMs = payload.requireLong("averageEndToEndLatencyMs"),
+            minEndToEndLatencyMs = payload.requireLong("minEndToEndLatencyMs"),
+            maxEndToEndLatencyMs = payload.requireLong("maxEndToEndLatencyMs"),
+            averageFindColorLatencyMs = payload.requireLong("averageFindColorLatencyMs"),
+            averageFrameAcquireWaitMs = payload.requireLong("averageFrameAcquireWaitMs"),
+            averageFrameAnalysisMs = payload.requireLong("averageFrameAnalysisMs"),
+            averageClickDispatchLatencyMs = payload.requireLong("averageClickDispatchLatencyMs"),
+            averageClickCompletionLatencyMs = payload.requireLong("averageClickCompletionLatencyMs"),
+            averageUiRenderFps = payload.requireInt("averageUiRenderFps"),
+            maxUiRenderFps = payload.requireInt("maxUiRenderFps"),
+            averageVisibleUiFps = payload.requireInt("averageVisibleUiFps"),
+            averageClickedUiFps = payload.requireInt("averageClickedUiFps"),
+            averageRoiFrameIntervalMs = payload.requireLong("averageRoiFrameIntervalMs"),
+            lastRoiFrameIntervalMs = payload.requireLong("lastRoiFrameIntervalMs"),
+            averageStreamFrameIntervalMs = payload.optionalLong("averageStreamFrameIntervalMs"),
+            averageStreamCaptureDurationMs = payload.optionalLong("averageStreamCaptureDurationMs"),
+            maxStreamCaptureDurationMs = payload.optionalLong("maxStreamCaptureDurationMs"),
+            averageBridgeFrameIntervalMs = payload.optionalLong("averageBridgeFrameIntervalMs"),
+            frameSourceType = payload.optionalString("frameSourceType"),
+            clickProvider = payload.optionalString("clickProvider"),
+            roundsResult = payload.optionalObjectList("roundsResult").map { item ->
+                BenchmarkColorReactionRoundResponse(
+                    roundIndex = item.requireInt("roundIndex"),
+                    targetVisibleAtMs = item.requireLong("targetVisibleAtMs"),
+                    detectedAtMs = item.requireLong("detectedAtMs"),
+                    clickDispatchedAtMs = item.requireLong("clickDispatchedAtMs"),
+                    clickCompletedAtMs = item.requireLong("clickCompletedAtMs"),
+                    agentObservationLatencyMs = item.requireLong("agentObservationLatencyMs"),
+                    agentActionLatencyMs = item.requireLong("agentActionLatencyMs"),
+                    endToEndLatencyMs = item.requireLong("endToEndLatencyMs"),
+                    findColorLatencyMs = item.requireLong("findColorLatencyMs"),
+                    frameAcquireWaitMs = item.requireLong("frameAcquireWaitMs"),
+                    frameAnalysisMs = item.requireLong("frameAnalysisMs"),
+                    roiLastFrameIntervalMs = item.requireLong("roiLastFrameIntervalMs"),
+                    roiAverageFrameIntervalMs = item.requireLong("roiAverageFrameIntervalMs"),
+                    clickDispatchLatencyMs = item.requireLong("clickDispatchLatencyMs"),
+                    clickCompletionLatencyMs = item.requireLong("clickCompletionLatencyMs"),
+                    targetVisibleUiFps = item.requireInt("targetVisibleUiFps"),
+                    clickCompletedUiFps = item.requireInt("clickCompletedUiFps"),
+                    matchedX = item.requireInt("matchedX"),
+                    matchedY = item.requireInt("matchedY"),
+                    matchedHex = item.requireString("matchedHex"),
+                    frameSourceType = item.requireString("frameSourceType"),
+                    clickProvider = item.requireString("clickProvider"),
+                )
+            },
+            markdownReportPath = markdownReportPath,
         )
     }
 
@@ -167,3 +313,12 @@ private fun JsonObject.optionalString(key: String): String? =
 private fun JsonObject.requireBoolean(key: String): Boolean =
     this[key]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
         ?: error("Missing boolean field: $key")
+
+private fun JsonObject.optionalInt(key: String): Int? =
+    this[key]?.jsonPrimitive?.intOrNull
+
+private fun JsonObject.optionalLong(key: String): Long? =
+    this[key]?.jsonPrimitive?.longOrNull
+
+private fun JsonObject.optionalObjectList(key: String): List<JsonObject> =
+    this[key]?.jsonArray?.map { it.jsonObject }.orEmpty()

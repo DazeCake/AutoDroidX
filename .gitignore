@@ -1,10 +1,7 @@
 *.iml
 .gradle
 .DS_Store
-/build
 /captures
-.externalNativeBuild
-.cxx
 local.properties
 autodroidx.properties
 /.idea/
@@ -12,3 +9,12 @@ autodroidx.properties
 /gradle-home/
 /gradle/gradle-daemon-jvm.properties
 /.kotlin/
+
+# Module build outputs
+**/build/
+**/.externalNativeBuild/
+**/.cxx/
+
+# Android / IDE transient files
+**/captures/
+**/local.properties

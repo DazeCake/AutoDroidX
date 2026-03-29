@@ -48,10 +48,20 @@ data class RuntimeMetadata(
                 primaryAbi = supportedAbis.firstOrNull() ?: "unknown",
                 supportedAbis = supportedAbis,
                 capabilities = listOf(
-                    "bootstrap",
-                    "logging",
+                    "session_manager",
+                    "runner",
+                    "system_api",
+                    "operation_api",
+                    "vision_api",
+                    "frame_source_runtime",
+                    "frame_source_pipeline",
+                    "surface_control_frame_source_experimental",
+                    "accessibility_runtime",
+                    "root_runtime",
+                    "shell_runtime",
+                    "script_manager",
+                    "plugin_manager",
                     "jni",
-                    "script-loader-prototype",
                 ),
             )
         }

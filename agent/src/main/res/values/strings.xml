@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">AutoDroidX Agent</string>
+    <string name="accessibility_service_label">AutoDroidX Accessibility</string>
+    <string name="accessibility_service_description">AutoDroidX automation accessibility bridge.</string>
+    <string name="accessibility_service_summary">Provides UI tree inspection and interaction for AutoDroidX.</string>
+</resources>

@@ -1,9 +1,36 @@
 package com.dazecake.autodroidx.runtime
 
+import com.dazecake.autodroidx.api.operation.DefaultOperationApi
+import com.dazecake.autodroidx.api.system.DefaultSystemApi
+import com.dazecake.autodroidx.api.vision.DefaultVisionApi
+import com.dazecake.autodroidx.plugin.PlaceholderPluginManager
+import com.dazecake.autodroidx.runner.AgentRunner
+import com.dazecake.autodroidx.runner.benchmark.BenchmarkColorReactionRunner
+import com.dazecake.autodroidx.runtime.accessibility.BridgeAccessibilityRuntime
+import com.dazecake.autodroidx.runtime.root.DefaultRootRuntime
+import com.dazecake.autodroidx.runtime.shell.ShellAppRuntime
+import com.dazecake.autodroidx.runtime.shell.ShellCommandExecutor
+import com.dazecake.autodroidx.runtime.shell.ShellFocusedComponentRuntime
+import com.dazecake.autodroidx.runtime.shell.ShellInputRuntime
+import com.dazecake.autodroidx.runtime.shell.ShellUiRuntime
+import com.dazecake.autodroidx.runtime.vision.RuntimeFrameSource
+import com.dazecake.autodroidx.runtime.vision.RootFrameSourceRuntime
+import com.dazecake.autodroidx.runtime.vision.RootAtomicVisionRuntime
+import com.dazecake.autodroidx.runtime.vision.RootVideoStreamFrameSourceRuntime
+import com.dazecake.autodroidx.runtime.vision.ShellFrameSourceRuntime
+import com.dazecake.autodroidx.runtime.vision.FallbackAtomicVisionRuntime
+import com.dazecake.autodroidx.runtime.vision.SurfaceControlBitmapSnapshotFrameSourceRuntime
+import com.dazecake.autodroidx.runtime.vision.SurfaceControlFrameSourceRuntime
+import com.dazecake.autodroidx.runtime.vision.SurfaceControlMirrorAtomicVisionRuntime
+import com.dazecake.autodroidx.runtime.vision.SurfaceControlNativeSnapshotFrameSourceRuntime
+import com.dazecake.autodroidx.runtime.vision.VisionFrameCoordinator
+import com.dazecake.autodroidx.runtime.vision.snapshot.SnapshotFrameSourcePipeline
+import com.dazecake.autodroidx.runtime.vision.stream.SnapshotBridgeStreamFrameSourceRuntime
+import com.dazecake.autodroidx.runtime.vision.stream.StreamFrameSourcePipeline
+import com.dazecake.autodroidx.runtime.vision.stream.StreamSessionRuntime
+import com.dazecake.autodroidx.script.PlaceholderScriptManager
+import com.dazecake.autodroidx.session.AgentSessionManager
 import com.dazecake.autodroidx.utils.Log
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import java.net.InetAddress
 import java.net.ServerSocket
 
@@ -12,7 +39,129 @@ class AgentSocketServer(
     private val metadata: RuntimeMetadata,
 ) {
     fun serve() {
-        val diagnostics = AgentDiagnostics(metadata, port)
+        val shell = ShellCommandExecutor()
+        val focusedComponentRuntime = ShellFocusedComponentRuntime(shell)
+        val accessibilityRuntime = BridgeAccessibilityRuntime(shell)
+        val rootRuntime = DefaultRootRuntime(shell)
+        rootRuntime.prewarm()
+        val shellUiRuntime = ShellUiRuntime(shell)
+        val rootAtomicVisionRuntime = RootAtomicVisionRuntime(
+            shell = shell,
+            rootRuntime = rootRuntime,
+        )
+        val surfaceMirrorAtomicVisionRuntime = SurfaceControlMirrorAtomicVisionRuntime(
+            shell = shell,
+            rootRuntime = rootRuntime,
+        )
+        val atomicVisionRuntime = FallbackAtomicVisionRuntime(
+            preferred = surfaceMirrorAtomicVisionRuntime,
+            fallback = rootAtomicVisionRuntime,
+        )
+        val snapshotPipeline = SnapshotFrameSourcePipeline(
+            sources = listOf(
+                RuntimeFrameSource(
+                    runtime = SurfaceControlNativeSnapshotFrameSourceRuntime(
+                        shell = shell,
+                        rootRuntime = rootRuntime,
+                    ),
+                    priority = 250,
+                ),
+                RuntimeFrameSource(
+                    runtime = RootFrameSourceRuntime(rootRuntime),
+                    priority = 200,
+                ),
+                RuntimeFrameSource(
+                    runtime = SurfaceControlBitmapSnapshotFrameSourceRuntime(
+                        shell = shell,
+                        rootRuntime = rootRuntime,
+                    ),
+                    priority = 175,
+                ),
+                RuntimeFrameSource(
+                    runtime = ShellFrameSourceRuntime(shellUiRuntime),
+                    priority = 100,
+                ),
+            )
+        )
+        val streamPipeline = StreamFrameSourcePipeline(
+            sources = listOf(
+                RuntimeFrameSource(
+                    runtime = RootVideoStreamFrameSourceRuntime(
+                        shell = shell,
+                        rootRuntime = rootRuntime,
+                    ),
+                    priority = 400,
+                ),
+                RuntimeFrameSource(
+                    runtime = SurfaceControlFrameSourceRuntime(
+                        shell = shell,
+                        rootRuntime = rootRuntime,
+                    ),
+                    priority = 300,
+                ),
+                RuntimeFrameSource(
+                    runtime = SnapshotBridgeStreamFrameSourceRuntime(snapshotPipeline),
+                    priority = 50,
+                ),
+            )
+        )
+        val frameCoordinator = VisionFrameCoordinator(
+            snapshotPipeline = snapshotPipeline,
+            streamPipeline = streamPipeline,
+            streamSessionRuntime = StreamSessionRuntime(streamPipeline),
+            atomicVisionRuntime = atomicVisionRuntime,
+        )
+        val sessionManager = AgentSessionManager(
+            runner = AgentRunner(
+                metadata = metadata,
+                port = port,
+                systemApi = DefaultSystemApi(
+                    accessibilityRuntime = accessibilityRuntime,
+                    rootRuntime = rootRuntime,
+                    focusedComponentRuntime = focusedComponentRuntime,
+                    frameCoordinator = frameCoordinator,
+                    metadata = metadata,
+                ),
+                operationApi = DefaultOperationApi(
+                    accessibilityRuntime = accessibilityRuntime,
+                    rootRuntime = rootRuntime,
+                    shellInputRuntime = ShellInputRuntime(shell),
+                    shellAppRuntime = ShellAppRuntime(shell),
+                ),
+                visionApi = DefaultVisionApi(
+                    frameCoordinator = frameCoordinator,
+                    accessibilityRuntime = accessibilityRuntime,
+                    shellUiRuntime = shellUiRuntime,
+                ),
+                benchmarkColorReactionRunner = BenchmarkColorReactionRunner(
+                    applicationId = metadata.applicationId,
+                    systemApi = DefaultSystemApi(
+                        accessibilityRuntime = accessibilityRuntime,
+                        rootRuntime = rootRuntime,
+                        focusedComponentRuntime = focusedComponentRuntime,
+                        frameCoordinator = frameCoordinator,
+                        metadata = metadata,
+                    ),
+                    operationApi = DefaultOperationApi(
+                        accessibilityRuntime = accessibilityRuntime,
+                        rootRuntime = rootRuntime,
+                        shellInputRuntime = ShellInputRuntime(shell),
+                        shellAppRuntime = ShellAppRuntime(shell),
+                    ),
+                    visionApi = DefaultVisionApi(
+                        frameCoordinator = frameCoordinator,
+                        accessibilityRuntime = accessibilityRuntime,
+                        shellUiRuntime = shellUiRuntime,
+                    ),
+                    frameCoordinator = frameCoordinator,
+                    defaultAtomicVisionRuntime = atomicVisionRuntime,
+                    rootAtomicVisionRuntime = rootAtomicVisionRuntime,
+                    surfaceMirrorAtomicVisionRuntime = surfaceMirrorAtomicVisionRuntime,
+                ),
+            ),
+            scriptManager = PlaceholderScriptManager,
+            pluginManager = PlaceholderPluginManager,
+        )
         ServerSocket(port, 8, InetAddress.getByName("127.0.0.1")).use { server ->
             Log.stage(BootstrapStage.READY, "agent socket server listening", mapOf(
                 "port" to port.toString(),
@@ -28,70 +177,12 @@ class AgentSocketServer(
                     val command = request?.command
 
                     val response = runCatching {
-                        when (command) {
-                            "ping" -> AgentJsonProtocol.pong()
-                            "device_info", "device-info" -> CommandResultFrame(
-                                command = AgentCommand.DEVICE_INFO,
-                                exitCode = AgentExitCode.OK,
-                                metadata = metadata,
-                                nativeSummary = null,
-                            ).encode()
-                            "health" -> AgentJsonProtocol.ok(
-                                command = "health",
-                                payload = diagnostics.healthPayload(),
-                            )
-                            "current_activity", "current-activity" -> AgentJsonProtocol.ok(
-                                command = "current_activity",
-                                payload = diagnostics.currentActivityPayload(),
-                            )
-                            "dump_ui" -> AgentJsonProtocol.ok(
-                                command = "dump_ui",
-                                payload = diagnostics.dumpUiPayload(),
-                            )
-                            "screenshot" -> AgentJsonProtocol.ok(
-                                command = "screenshot",
-                                payload = diagnostics.screenshotPayload(),
-                            )
-                            "launch_app" -> AgentJsonProtocol.ok(
-                                command = "launch_app",
-                                payload = diagnostics.launchAppPayload(request.payload),
-                            )
-                            "stop_app" -> AgentJsonProtocol.ok(
-                                command = "stop_app",
-                                payload = diagnostics.stopAppPayload(request.payload),
-                            )
-                            "foreground_app" -> AgentJsonProtocol.ok(
-                                command = "foreground_app",
-                                payload = diagnostics.foregroundAppPayload(),
-                            )
-                            "input_tap" -> AgentJsonProtocol.ok(
-                                command = "input_tap",
-                                payload = diagnostics.inputTapPayload(request.payload),
-                            )
-                            "input_swipe" -> AgentJsonProtocol.ok(
-                                command = "input_swipe",
-                                payload = diagnostics.inputSwipePayload(request.payload),
-                            )
-                            "input_text" -> AgentJsonProtocol.ok(
-                                command = "input_text",
-                                payload = diagnostics.inputTextPayload(request.payload),
-                            )
-                            "input_keyevent" -> AgentJsonProtocol.ok(
-                                command = "input_keyevent",
-                                payload = diagnostics.inputKeyeventPayload(request.payload),
-                            )
-
-                            "shutdown" -> {
-                                running = false
-                                AgentJsonProtocol.ok(
-                                    command = "shutdown",
-                                    payload = buildJsonObject { put("accepted", true) },
-                                )
-                            }
-
-                            null -> AgentJsonProtocol.error(null, "invalid-request")
-                            else -> AgentJsonProtocol.error(command, "unknown-command")
-                        }
+                        val result = sessionManager.handle(
+                            command = command,
+                            payload = request?.payload ?: kotlinx.serialization.json.JsonObject(emptyMap()),
+                        )
+                        running = running && result.keepRunning
+                        result.response
                     }.getOrElse { error ->
                         Log.w("Agent request failed for command=$command: ${error.message}")
                         AgentJsonProtocol.error(command, error.message ?: error::class.java.simpleName)

@@ -1,0 +1,8 @@
+<resources>
+    <color name="adx_test_bg">#F4F1E8</color>
+    <color name="adx_test_panel">#FFFDF8</color>
+    <color name="adx_test_ink">#1E2A2F</color>
+    <color name="adx_test_accent">#B24C2A</color>
+    <color name="adx_test_accent_soft">#F0C4B7</color>
+    <color name="adx_test_border">#D8C9B8</color>
+</resources>

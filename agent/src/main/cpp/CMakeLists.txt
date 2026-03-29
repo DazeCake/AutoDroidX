@@ -9,6 +9,7 @@ add_library(
         ScriptLoader
         SHARED
         ScriptLoader.cpp
+        VisionNative.cpp
 )
 
 find_library(

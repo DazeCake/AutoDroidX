@@ -361,13 +361,85 @@ API 是能力定义、能力组织和能力输入输出的唯一中心。
 - 帧源层
 - 分析层
 
+其中帧源层必须进一步拆成两种独立模式：
+
+- `snapshot_mode`
+- `stream_mode`
+
+二者是同级模式，不是同一模式下的快慢实现差异。
+
 ### 帧源层
 
 负责拿到图像或帧：
 
-- root 帧源
-- shell 截图帧源
-- 后续 native 高速帧源
+- `snapshot_mode`
+  - 面向按需单帧获取
+  - 一次请求对应一次抓帧
+  - 适合作为稳定默认链和最终回退链
+  - 当前典型来源：
+    - root `screencap`
+    - shell `screencap`
+- `stream_mode`
+  - 面向持续帧获取
+  - 启动后持续产出帧并写入缓冲区
+  - 服务于高频截图、像素连续分析、OCR/YOLO 前处理和游戏场景
+  - 当前作为独立能力模式预留，后续接入：
+    - `surface_control_frame_source`
+    - `surface_flinger_frame_source`
+    - native 连续帧源
+
+### `snapshot_mode`
+
+`snapshot_mode` 的职责限定为：
+
+- 接收一次性抓帧请求
+- 返回单张完整帧
+- 不维护连续时序状态
+- 为低频视觉命令提供稳定结果
+
+它适合：
+
+- `sample_pixel`
+- `sample_region`
+- 低频 `find_color`
+- 单次 OCR
+- 冒烟测试与调试取证
+
+### `stream_mode`
+
+`stream_mode` 的职责限定为：
+
+- 建立持续取帧会话
+- 将连续帧写入 `frame_buffer`
+- 提供“最新帧”或“最近 N 帧”的读取能力
+- 支持按需订阅和按需关闭
+
+它适合：
+
+- 高频颜色监测
+- 游戏场景状态检测
+- 连续模板匹配
+- OCR/YOLO 持续输入
+- 帧间变化分析
+
+当前实现约束：
+
+- `stream_session` 已实现 `start/status/stop` 生命周期
+- `surface_control_frame_source` 已进入实验实现阶段，会优先尝试基于持久镜像会话的反射抓帧
+- 当 `surface_control_frame_source` 发生卡死或超时，必须快速熔断并降级，避免拖死 `stream_mode`
+- 当前仍通过 `snapshot_bridge_stream_source` 为 `stream_mode` 提供功能性桥接，以便在实验实现失效时保持会话控制、分析链路与自动回退可用
+- `stream_mode` 的主链路必须优先产出内存帧，不依赖 PNG 落地、`adb pull` 或磁盘往返
+- 连续视觉分析必须优先消费原始像素缓冲，例如 `rgba_8888`，避免把高频分析链路重新退化为 `Bitmap` 文件流程
+
+### 两种模式的关系
+
+- `snapshot_mode` 是稳定主链和最终回退链
+- `stream_mode` 是高性能主链
+- 当 `stream_mode` 不可用、未授权或不稳定时，视觉 API 必须自动回退到 `snapshot_mode`
+- 分析层不得假定底层一定来自连续帧流，必须同时支持消费：
+  - 单帧
+  - 最新帧
+  - 最近帧序列
 
 ### 分析层
 
@@ -379,7 +451,84 @@ API 是能力定义、能力组织和能力输入输出的唯一中心。
 - OCR adapter
 - detector adapter
 
-当前阶段默认优先支持“按需抓帧”，后续再扩展连续帧流。
+分析层必须与帧源模式解耦：
+
+- 不能把分析逻辑硬编码到 `server`
+- 不能把分析逻辑绑死在某一种帧源实现上
+- 必须允许同一分析 API 同时消费：
+  - `snapshot_mode` 输出的单帧
+  - `stream_mode` 提供的最新帧或帧缓冲
+
+## 视觉运行时结构
+
+```mermaid
+flowchart LR
+    subgraph VisionRuntime["runtime/vision"]
+        direction LR
+
+        subgraph SnapshotMode["snapshot_mode"]
+            SnapshotPipeline["snapshot_frame_source_pipeline"]
+            RootSnapshot["root_screencap_frame_source"]
+            ShellSnapshot["shell_screencap_frame_source"]
+        end
+
+        subgraph StreamMode["stream_mode"]
+            StreamPipeline["stream_frame_source_pipeline"]
+            SurfaceControl["surface_control_frame_source"]
+            SurfaceFlinger["surface_flinger_frame_source"]
+            NativeStream["native_stream_frame_source"]
+            FrameBuffer["frame_buffer"]
+            PixelBuffer["pixel_buffer / rgba_8888"]
+        end
+
+        Analysis["frame_analysis"]
+        Semantic["semantic / OCR / detector"]
+    end
+
+    RootSnapshot --> SnapshotPipeline
+    ShellSnapshot --> SnapshotPipeline
+
+    SurfaceControl --> StreamPipeline
+    SurfaceFlinger --> StreamPipeline
+    NativeStream --> StreamPipeline
+    StreamPipeline --> PixelBuffer
+    PixelBuffer --> FrameBuffer
+
+    SnapshotPipeline --> Analysis
+    FrameBuffer --> Analysis
+    Analysis --> Semantic
+```
+
+### `stream_mode` 当前主链路
+
+- `surface_control_frame_source`
+  - 优先通过隐藏 API 建立持久镜像会话
+  - 从 `ImageReader` 连续获取帧
+  - 直接产出 `rgba_8888` 原始像素缓冲
+- `frame_buffer`
+  - 维护最近若干帧的元数据和内存帧引用
+  - 支撑 `latest_frame` 与 `recent_frames`
+- `frame_analysis`
+  - 优先直接读取像素缓冲做采样与颜色匹配
+  - 仅在必要时才回退到单帧 `Bitmap` / 文件解码路径
+
+### 视觉 API 与双模式的关系
+
+- `capture_frame`
+  - 默认走 `snapshot_mode`
+- `sample_pixel`
+  - 默认读取单帧
+  - 当存在活跃流会话时，可读取最新帧
+- `sample_region`
+  - 默认读取单帧
+  - 当存在活跃流会话时，可读取最新帧
+- 后续持续视觉 API
+  - 必须优先基于 `stream_mode`
+  - 例如：
+    - `watch_color`
+    - `watch_region`
+    - `watch_text_region`
+    - `watch_detector_region`
 
 ## Shell / ADB 的定位
 
@@ -434,6 +583,10 @@ agent
 │  ├─ accessibility
 │  ├─ root
 │  ├─ vision
+│  │  ├─ snapshot
+│  │  ├─ stream
+│  │  ├─ analysis
+│  │  └─ common
 │  ├─ shell
 │  └─ common
 ├─ transport

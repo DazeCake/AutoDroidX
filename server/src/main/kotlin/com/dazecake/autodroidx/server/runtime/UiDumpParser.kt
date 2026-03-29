@@ -27,6 +27,9 @@ object UiDumpParser {
     fun findByText(xml: String, text: String): List<UiNodeSnapshot> =
         parse(xml).filter { it.text == text }
 
+    fun findContainingText(xml: String, fragment: String): List<UiNodeSnapshot> =
+        parse(xml).filter { it.text?.contains(fragment) == true }
+
     fun findByResourceId(xml: String, resourceId: String): List<UiNodeSnapshot> =
         parse(xml).filter { it.resourceId == resourceId }
 
@@ -67,5 +70,5 @@ object UiDumpParser {
     private fun Element.optionalAttribute(name: String): String? =
         getAttribute(name).ifBlank { null }
 
-    private val BOUNDS_PATTERN = Regex("""\[(\d+),(\d+)]\[(\d+),(\d+)]""")
+    private val BOUNDS_PATTERN = Regex("""\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")
 }

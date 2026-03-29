@@ -15,15 +15,29 @@ data class ServerOptions(
     val index: Int?,
     val timeoutMs: Long?,
     val durationMs: Int?,
+    val intervalMs: Int?,
+    val limit: Int?,
+    val rounds: Int?,
+    val mode: String?,
+    val tolerance: Int?,
 ) {
     enum class Command {
         LIST_DEVICES,
         PROBE,
         DEVICE_INFO,
         HEALTH,
+        ACCESSIBILITY_DIAGNOSE,
+        ACCESSIBILITY_AUTHORIZE,
         CURRENT_ACTIVITY,
         DUMP_UI,
         SCREENSHOT,
+        SAMPLE_PIXEL,
+        SAMPLE_REGION,
+        STREAM_START,
+        STREAM_STATUS,
+        STREAM_STOP,
+        STREAM_RECENT,
+        FIND_COLOR,
         LAUNCH_APP,
         STOP_APP,
         FOREGROUND_APP,
@@ -34,6 +48,9 @@ data class ServerOptions(
         TAP_UI_TEXT,
         TAP_UI_RESOURCE_ID,
         SMOKE_SETTINGS,
+        SMOKE_LAUNCHER,
+        SMOKE_TEST_APP,
+        BENCHMARK_COLOR_REACTION,
         INPUT_TAP,
         INPUT_SWIPE,
         INPUT_TEXT,
@@ -61,6 +78,11 @@ data class ServerOptions(
                     index = null,
                     timeoutMs = null,
                     durationMs = null,
+                    intervalMs = null,
+                    limit = null,
+                    rounds = null,
+                    mode = null,
+                    tolerance = null,
                 )
             }
 
@@ -69,9 +91,18 @@ data class ServerOptions(
                 "probe" -> Command.PROBE
                 "device_info", "device-info" -> Command.DEVICE_INFO
                 "health" -> Command.HEALTH
+                "accessibility_diagnose", "accessibility-diagnose" -> Command.ACCESSIBILITY_DIAGNOSE
+                "accessibility_authorize", "accessibility-authorize" -> Command.ACCESSIBILITY_AUTHORIZE
                 "current_activity", "current-activity" -> Command.CURRENT_ACTIVITY
                 "dump_ui", "dump-ui" -> Command.DUMP_UI
                 "screenshot" -> Command.SCREENSHOT
+                "sample_pixel", "sample-pixel" -> Command.SAMPLE_PIXEL
+                "sample_region", "sample-region" -> Command.SAMPLE_REGION
+                "stream_start", "stream-start" -> Command.STREAM_START
+                "stream_status", "stream-status" -> Command.STREAM_STATUS
+                "stream_stop", "stream-stop" -> Command.STREAM_STOP
+                "stream_recent", "stream-recent" -> Command.STREAM_RECENT
+                "find_color", "find-color" -> Command.FIND_COLOR
                 "launch_app", "launch-app" -> Command.LAUNCH_APP
                 "stop_app", "stop-app" -> Command.STOP_APP
                 "foreground_app", "foreground-app" -> Command.FOREGROUND_APP
@@ -82,6 +113,9 @@ data class ServerOptions(
                 "tap_ui_text", "tap-ui-text" -> Command.TAP_UI_TEXT
                 "tap_ui_resource_id", "tap-ui-resource-id" -> Command.TAP_UI_RESOURCE_ID
                 "smoke_settings", "smoke-settings" -> Command.SMOKE_SETTINGS
+                "smoke_launcher", "smoke-launcher" -> Command.SMOKE_LAUNCHER
+                "smoke_test_app", "smoke-test-app" -> Command.SMOKE_TEST_APP
+                "benchmark_color_reaction", "benchmark-color-reaction" -> Command.BENCHMARK_COLOR_REACTION
                 "input_tap", "input-tap" -> Command.INPUT_TAP
                 "input_swipe", "input-swipe" -> Command.INPUT_SWIPE
                 "input_text", "input-text" -> Command.INPUT_TEXT
@@ -105,6 +139,11 @@ data class ServerOptions(
             var indexValue: Int? = null
             var timeoutMs: Long? = null
             var durationMs: Int? = null
+            var intervalMs: Int? = null
+            var limit: Int? = null
+            var rounds: Int? = null
+            var mode: String? = null
+            var tolerance: Int? = null
             var index = 1
             while (index < args.size) {
                 when (val arg = args[index]) {
@@ -186,14 +225,44 @@ data class ServerOptions(
                             ?: throw IllegalArgumentException("Missing or invalid value for $arg")
                     }
 
+                    "--interval-ms" -> {
+                        index += 1
+                        intervalMs = args.getOrNull(index)?.toIntOrNull()
+                            ?: throw IllegalArgumentException("Missing or invalid value for $arg")
+                    }
+
+                    "--limit" -> {
+                        index += 1
+                        limit = args.getOrNull(index)?.toIntOrNull()
+                            ?: throw IllegalArgumentException("Missing or invalid value for $arg")
+                    }
+
+                    "--rounds" -> {
+                        index += 1
+                        rounds = args.getOrNull(index)?.toIntOrNull()
+                            ?: throw IllegalArgumentException("Missing or invalid value for $arg")
+                    }
+
+                    "--mode" -> {
+                        index += 1
+                        mode = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--tolerance" -> {
+                        index += 1
+                        tolerance = args.getOrNull(index)?.toIntOrNull()
+                            ?: throw IllegalArgumentException("Missing or invalid value for $arg")
+                    }
+
                     else -> throw IllegalArgumentException("Unknown option: $arg")
                 }
                 index += 1
             }
 
-            validate(command, x, y, x2, y2, text, keyevent, packageName, activityName, resourceId)
+            validate(command, x, y, x2, y2, text, keyevent, packageName, activityName, resourceId, mode, tolerance, intervalMs, limit)
             return ServerOptions(
-                command, serial, x, y, x2, y2, text, keyevent, packageName, activityName, resourceId, indexValue, timeoutMs, durationMs
+                command, serial, x, y, x2, y2, text, keyevent, packageName, activityName, resourceId, indexValue, timeoutMs, durationMs, intervalMs, limit, rounds, mode, tolerance
             )
         }
 
@@ -208,8 +277,18 @@ data class ServerOptions(
             packageName: String?,
             activityName: String?,
             resourceId: String?,
+            mode: String?,
+            tolerance: Int?,
+            intervalMs: Int?,
+            limit: Int?,
         ) {
             when (command) {
+                Command.ACCESSIBILITY_AUTHORIZE -> {
+                    require(mode == null || mode in setOf("auto", "root", "shell")) {
+                        "accessibility_authorize --mode must be one of: auto, root, shell"
+                    }
+                }
+
                 Command.LAUNCH_APP,
                 Command.STOP_APP -> {
                     require(!packageName.isNullOrEmpty()) { "${command.name.lowercase()} requires --package" }
@@ -241,6 +320,38 @@ data class ServerOptions(
 
                 Command.INPUT_TAP -> {
                     require(x != null && y != null) { "input_tap requires --x and --y" }
+                }
+
+                Command.SAMPLE_PIXEL -> {
+                    require(x != null && y != null) { "sample_pixel requires --x and --y" }
+                }
+
+                Command.SAMPLE_REGION -> {
+                    require(x != null && y != null && x2 != null && y2 != null) {
+                        "sample_region requires --x --y --x2 --y2"
+                    }
+                }
+
+                Command.STREAM_START -> {
+                    require(intervalMs == null || intervalMs > 0) { "stream_start --interval-ms must be > 0" }
+                }
+
+                Command.STREAM_RECENT -> {
+                    require(limit == null || limit > 0) { "stream_recent --limit must be > 0" }
+                }
+
+                Command.FIND_COLOR -> {
+                    require(!text.isNullOrEmpty()) { "find_color requires --text with hex color like #D64B3B" }
+                    require(tolerance == null || tolerance >= 0) { "find_color --tolerance must be >= 0" }
+                    require((x == null && y == null && x2 == null && y2 == null) || (x != null && y != null && x2 != null && y2 != null)) {
+                        "find_color region requires either no bounds or all of --x --y --x2 --y2"
+                    }
+                }
+
+                Command.BENCHMARK_COLOR_REACTION -> {
+                    require(mode == null || mode in setOf("auto", "atomic", "surface_mirror_atomic", "native_snapshot")) {
+                        "benchmark_color_reaction --mode must be one of: auto, atomic, surface_mirror_atomic, native_snapshot"
+                    }
                 }
 
                 Command.INPUT_SWIPE -> {
