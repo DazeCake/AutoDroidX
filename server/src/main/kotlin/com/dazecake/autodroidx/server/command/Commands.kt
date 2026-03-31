@@ -155,6 +155,7 @@ data class InputTapCommand(
     val serial: String?,
     val x: Int,
     val y: Int,
+    val provider: String?,
 ) : ServerCommand
 
 data class InputTextCommand(
@@ -207,6 +208,8 @@ data class BenchmarkColorReactionCommand(
     val timeoutMs: Long?,
     val tolerance: Int?,
     val mode: String?,
+    val provider: String?,
+    val atomicWait: String?,
 ) : ServerCommand
 
 sealed interface CommandResult

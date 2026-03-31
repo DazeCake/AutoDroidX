@@ -1,10 +1,17 @@
 package com.dazecake.autodroidx.runtime.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.graphics.Rect
+import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.dazecake.autodroidx.utils.Log
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -75,6 +82,13 @@ class AdxAccessibilityService : AccessibilityService() {
                     put("xml", xml)
                     put("length", xml.length)
                 },
+            )
+            "input_tap" -> AccessibilityBridgeProtocol.ok(
+                "input_tap",
+                inputTapPayload(
+                    x = request.payload["x"]?.jsonPrimitive?.intOrNull ?: 0,
+                    y = request.payload["y"]?.jsonPrimitive?.intOrNull ?: 0,
+                ),
             )
             "tap_ui_text" -> AccessibilityBridgeProtocol.ok(
                 "tap_ui_text",
@@ -147,6 +161,13 @@ class AdxAccessibilityService : AccessibilityService() {
         tapMatchingNodePayload(selectorType = "text", selectorValue = text, index = index) { node ->
             node.text?.toString() == text
         }
+
+    private fun inputTapPayload(x: Int, y: Int) = buildJsonObject {
+        put("accepted", dispatchTapGesture(x, y))
+        put("provider", "accessibility_gesture")
+        put("x", x)
+        put("y", y)
+    }
 
     private fun tapUiResourceIdPayload(resourceId: String, index: Int) =
         tapMatchingNodePayload(selectorType = "resource_id", selectorValue = resourceId, index = index) { node ->
@@ -222,6 +243,33 @@ class AdxAccessibilityService : AccessibilityService() {
             current = current.parent
         }
         return false
+    }
+
+    private fun dispatchTapGesture(x: Int, y: Int): Boolean {
+        val path = Path().apply {
+            moveTo(x.toFloat(), y.toFloat())
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 1L))
+            .build()
+        val accepted = AtomicBoolean(false)
+        val latch = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            accepted.set(
+                dispatchGesture(
+                    gesture,
+                    object : GestureResultCallback() {
+                        override fun onCancelled(gestureDescription: GestureDescription?) {
+                            Log.w("accessibility input_tap cancelled x=$x y=$y")
+                        }
+                    },
+                    null,
+                )
+            )
+            latch.countDown()
+        }
+        latch.await(250, TimeUnit.MILLISECONDS)
+        return accepted.get()
     }
 }
 

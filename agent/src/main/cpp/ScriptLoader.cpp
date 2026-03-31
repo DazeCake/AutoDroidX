@@ -1,7 +1,6 @@
 #include <jni.h>
 #include <string>
 #include "android/log.h"
-#include "LogProxy.h"
 #include "jenny_fusion_proxies.h"
 
 //
@@ -11,10 +10,7 @@
 extern "C"
 JNIEXPORT jstring JNICALL
 Java_com_dazecake_autodroidx_loader_JNI_bootstrap(JNIEnv *env, jobject thiz) {
-    std::string summary = "script-loader prototype ready";
-    jenny::LocalRef<jstring> str(env->NewStringUTF("native bootstrap completed"));
-    jennySampleErrorLog(env, "Native error log from C++");
-    LogProxy::i(str);
+    std::string summary = "script-loader ready";
     return env->NewStringUTF(summary.c_str());
 }
 
@@ -35,5 +31,4 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved) {
 
 void jennySampleErrorLog(JNIEnv *env, const char *error) {
     __android_log_write(ANDROID_LOG_ERROR, "AutoDroidX-C", error);
-    env->ExceptionDescribe();
 }

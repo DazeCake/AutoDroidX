@@ -10,6 +10,8 @@ add_library(
         SHARED
         ScriptLoader.cpp
         VisionNative.cpp
+        UinputNative.cpp
+        EvdevTouchNative.cpp
 )
 
 find_library(

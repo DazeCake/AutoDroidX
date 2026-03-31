@@ -19,6 +19,8 @@ import com.dazecake.autodroidx.api.operation.response.LaunchAppResponse
 import com.dazecake.autodroidx.api.operation.response.StopAppResponse
 import com.dazecake.autodroidx.api.operation.response.UiNodeActionResponse
 import com.dazecake.autodroidx.runtime.accessibility.AccessibilityRuntime
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /** 无障碍 provider，负责基于语义树的节点查找与节点动作。 */
 internal class AccessibilityOperationApiHandler(
@@ -27,15 +29,25 @@ internal class AccessibilityOperationApiHandler(
     override val providerName: String = "accessibility"
 
     override fun canInputTap(): Boolean = accessibilityRuntime.state().enabled
-    override fun canInputSwipe(): Boolean = accessibilityRuntime.state().enabled
-    override fun canInputText(): Boolean = accessibilityRuntime.state().enabled
-    override fun canInputKeyevent(): Boolean = accessibilityRuntime.state().enabled
+    override fun canInputSwipe(): Boolean = false
+    override fun canInputText(): Boolean = false
+    override fun canInputKeyevent(): Boolean = false
     override fun canTapUiText(): Boolean = accessibilityRuntime.state().enabled
     override fun canTapUiResourceId(): Boolean = accessibilityRuntime.state().enabled
     override fun canLaunchApp(): Boolean = false
     override fun canStopApp(): Boolean = false
 
-    override fun inputTap(request: InputTapRequest): InputTapResponse = unsupportedOperationHandler()
+    override fun inputTap(request: InputTapRequest): InputTapResponse {
+        val payload = accessibilityRuntime.inputTap(request.x, request.y)
+            ?: error("Accessibility input_tap returned empty payload")
+        return InputTapResponse(
+            accepted = payload["accepted"]?.jsonPrimitive?.contentOrNull == "true",
+            provider = payload["provider"]?.jsonPrimitive?.contentOrNull ?: providerName,
+            x = payload["x"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: request.x,
+            y = payload["y"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: request.y,
+            detail = payload["detail"]?.jsonPrimitive?.contentOrNull,
+        )
+    }
     override fun inputSwipe(request: InputSwipeRequest): InputSwipeResponse = unsupportedOperationHandler()
     override fun inputText(request: InputTextRequest): InputTextResponse = unsupportedOperationHandler()
     override fun inputKeyevent(request: InputKeyeventRequest): InputKeyeventResponse = unsupportedOperationHandler()

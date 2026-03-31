@@ -15,4 +15,6 @@ data class InputTapRequest(
     val x: Int,
     @SerialName("y")
     val y: Int,
+    @SerialName("provider")
+    val provider: String? = null,
 )

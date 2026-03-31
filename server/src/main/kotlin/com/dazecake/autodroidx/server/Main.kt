@@ -133,10 +133,12 @@ fun main(args: Array<String>) {
                 timeoutMs = options.timeoutMs,
                 tolerance = options.tolerance,
                 mode = options.mode,
+                provider = options.provider,
+                atomicWait = options.atomicWait,
             )
         )
         ServerOptions.Command.INPUT_TAP -> dispatcher.execute(
-            InputTapCommand(options.serial, options.x!!, options.y!!)
+            InputTapCommand(options.serial, options.x!!, options.y!!, options.provider)
         )
         ServerOptions.Command.INPUT_SWIPE -> dispatcher.execute(
             InputSwipeCommand(options.serial, options.x!!, options.y!!, options.x2!!, options.y2!!, options.durationMs)

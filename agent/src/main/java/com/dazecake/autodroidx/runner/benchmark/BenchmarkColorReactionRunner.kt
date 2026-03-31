@@ -1,5 +1,6 @@
 package com.dazecake.autodroidx.runner.benchmark
 
+import android.os.Process
 import com.dazecake.autodroidx.api.operation.OperationApi
 import com.dazecake.autodroidx.api.operation.request.InputTapRequest
 import com.dazecake.autodroidx.api.operation.request.InputKeyeventRequest
@@ -12,6 +13,7 @@ import com.dazecake.autodroidx.runner.benchmark.response.BenchmarkColorReactionR
 import com.dazecake.autodroidx.runner.benchmark.response.BenchmarkColorReactionRoundResult
 import com.dazecake.autodroidx.runtime.benchmark.InternalBenchmarkReactionSnapshot
 import com.dazecake.autodroidx.runtime.benchmark.InternalBenchmarkReactionStore
+import com.dazecake.autodroidx.runtime.root.RootRuntime
 import com.dazecake.autodroidx.runtime.vision.AtomicVisionRuntime
 import com.dazecake.autodroidx.runtime.vision.AndroidBitmapFrameAnalysisRuntime
 import com.dazecake.autodroidx.runtime.vision.FrameAnalysisRuntime
@@ -26,268 +28,321 @@ internal class BenchmarkColorReactionRunner(
     private val operationApi: OperationApi,
     private val visionApi: VisionApi,
     private val frameCoordinator: VisionFrameCoordinator,
+    private val rootRuntime: RootRuntime? = null,
     private val defaultAtomicVisionRuntime: AtomicVisionRuntime? = null,
     private val rootAtomicVisionRuntime: AtomicVisionRuntime? = null,
     private val surfaceMirrorAtomicVisionRuntime: AtomicVisionRuntime? = null,
     private val frameAnalysisRuntime: FrameAnalysisRuntime = AndroidBitmapFrameAnalysisRuntime(),
     private val monotonicNowMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
 ) {
+    private enum class AtomicWaitStrategy(val wireValue: String) {
+        AUTO("auto"),
+        ROI("roi"),
+        FULL_FRAME("full_frame");
+
+        companion object {
+            fun from(value: String?): AtomicWaitStrategy = when (value?.lowercase()) {
+                null, "", "auto" -> AUTO
+                "roi" -> ROI
+                "full_frame" -> FULL_FRAME
+                else -> error("Unsupported atomic wait strategy: $value")
+            }
+        }
+    }
+
+    private fun resolveAtomicWaitStrategy(
+        requested: AtomicWaitStrategy,
+        observationMode: BenchmarkObservationMode,
+    ): AtomicWaitStrategy =
+        when {
+            requested != AtomicWaitStrategy.AUTO -> requested
+            else -> AtomicWaitStrategy.FULL_FRAME
+        }
+
     fun run(request: BenchmarkColorReactionRequest): BenchmarkColorReactionResponse {
+        val originalThreadPriority = runCatching { Process.getThreadPriority(Process.myTid()) }.getOrNull()
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY) }
         val startedAtMs = monotonicNowMs()
-        val roundResults = mutableListOf<BenchmarkColorReactionRoundResult>()
-        val packageName = applicationId
-        val targetColor = parseHexColor(request.targetHex)
-        val observationMode = BenchmarkObservationMode.from(request.observationMode)
-        val selectedAtomicRuntime = atomicRuntimeFor(observationMode)
-        val runToken = InternalBenchmarkReactionStore.prepareRun(
-            applicationId = applicationId,
-            rounds = request.rounds,
-            targetHex = request.targetHex.uppercase(),
-        )
-
-        ensureScreenAwakeForBenchmark()
-        operationApi.launchApp(
-            LaunchAppRequest(
-                packageName = packageName,
-                activityName = BENCHMARK_ACTIVITY_NAME,
-            )
-        )
-        waitForForegroundPackage(packageName, 5_000L)
-        val activitySnapshot = waitForBenchmarkActivityReady(
-            runToken = runToken,
-            timeoutMs = 5_000L,
-        )
-        val reactionPoint = FixedDetectionPoint(
-            blockIndex = 1,
-            x = activitySnapshot.blockCenterX,
-            y = activitySnapshot.blockCenterY,
-        )
-        waitForReactionIdleAtFixedPoint(
-            point = reactionPoint,
-            timeoutMs = 5_000L,
-            observationMode = observationMode,
-        )
-
-        val useAtomicPixelPolling = when (observationMode) {
-            BenchmarkObservationMode.AUTO -> selectedAtomicRuntime?.isAvailable() == true
-            BenchmarkObservationMode.ATOMIC -> {
-                check(selectedAtomicRuntime?.isAvailable() == true) {
-                    "Atomic observation mode requested, but atomic vision provider is unavailable."
-                }
-                true
-            }
-            BenchmarkObservationMode.SURFACE_MIRROR_ATOMIC -> {
-                check(selectedAtomicRuntime?.isAvailable() == true) {
-                    "Surface mirror atomic observation mode requested, but atomic vision provider is unavailable."
-                }
-                true
-            }
-            BenchmarkObservationMode.NATIVE_SNAPSHOT -> false
-        }
-        val useRoiSnapshotPolling = when (observationMode) {
-            BenchmarkObservationMode.AUTO -> !useAtomicPixelPolling && frameCoordinator.hasSnapshotSource()
-            BenchmarkObservationMode.ATOMIC -> false
-            BenchmarkObservationMode.SURFACE_MIRROR_ATOMIC -> false
-            BenchmarkObservationMode.NATIVE_SNAPSHOT -> {
-                check(frameCoordinator.hasSnapshotSource()) {
-                    "Native snapshot observation mode requested, but snapshot source is unavailable."
-                }
-                true
-            }
-        }
-        Log.i(
-            "benchmark_color_reaction start rounds=${request.rounds} target=${targetColor.toHex()} tolerance=${request.tolerance} mode=${observationMode.wireValue} roi=$useRoiSnapshotPolling atomic=$useAtomicPixelPolling point=${reactionPoint.x},${reactionPoint.y} runToken=$runToken"
-        )
-        val useStreamPolling = !useRoiSnapshotPolling && !useAtomicPixelPolling
-        if (useStreamPolling) {
-            visionApi.streamStart(StreamStartRequest(intervalMs = request.streamIntervalMs))
-        }
-        var finalStreamStatus = visionApi.streamStatus()
         try {
-            if (useStreamPolling) {
-                waitForCapturedFrames(3, 5_000L)
-            }
+            val roundResults = mutableListOf<BenchmarkColorReactionRoundResult>()
+            val packageName = applicationId
+            val targetColor = parseHexColor(request.targetHex)
+            val observationMode = BenchmarkObservationMode.from(request.observationMode)
+            val atomicWaitStrategy = resolveAtomicWaitStrategy(
+                requested = AtomicWaitStrategy.from(request.atomicWaitStrategy),
+                observationMode = observationMode,
+            )
+            val selectedAtomicRuntime = atomicRuntimeFor(observationMode)
+            val runToken = InternalBenchmarkReactionStore.prepareRun(
+                applicationId = applicationId,
+                rounds = request.rounds,
+                targetHex = request.targetHex.uppercase(),
+            )
 
-            repeat(request.rounds) { roundIndex ->
-                val expectedCompletedRounds = roundIndex + 1
-                waitForReactionCycleReady(
-                    runToken = runToken,
-                    expectedCycleId = expectedCompletedRounds,
-                    timeoutMs = 6_000L,
+            ensureScreenAwakeForBenchmark()
+            operationApi.launchApp(
+                LaunchAppRequest(
+                    packageName = packageName,
+                    activityName = BENCHMARK_ACTIVITY_NAME,
                 )
-                Log.i("benchmark_color_reaction round=${roundIndex + 1} phase=wait_target")
-                val colorMatch = if (useAtomicPixelPolling) {
-                    waitForTargetWithAtomicPixelPolling(
-                        target = targetColor,
-                        tolerance = request.tolerance,
-                        point = reactionPoint,
-                        timeoutMs = request.timeoutPerRoundMs,
-                        atomicRuntime = selectedAtomicRuntime ?: error("Atomic runtime unavailable"),
-                    )
-                } else if (useRoiSnapshotPolling) {
-                    waitForTargetWithSnapshotRoiPolling(
-                        target = targetColor,
-                        tolerance = request.tolerance,
-                        point = reactionPoint,
-                        timeoutMs = request.timeoutPerRoundMs,
-                    )
-                } else {
-                    waitForTargetOnStreamFrame(
-                        minimumSequenceExclusive = frameCoordinator.latestStreamAnalysisFrameOrNull()?.sequence ?: 0L,
-                        target = targetColor,
-                        tolerance = request.tolerance,
-                        points = listOf(reactionPoint),
-                        timeoutMs = request.timeoutPerRoundMs,
-                        frameIntervalEstimateMs = request.streamIntervalMs.toLong(),
-                    )
-                }
-                val detectedAtMs = monotonicNowMs()
-                Log.i(
-                    "benchmark_color_reaction round=${roundIndex + 1} phase=target_detected seq_latency=${colorMatch.streamObservationLatencyMs} frameSource=${colorMatch.frameSourceType} hex=${colorMatch.hex}"
-                )
+            )
+            waitForForegroundPackage(packageName, 5_000L)
+            val activitySnapshot = waitForBenchmarkActivityReady(
+                runToken = runToken,
+                timeoutMs = 5_000L,
+            )
+            val reactionPoint = FixedDetectionPoint(
+                blockIndex = 1,
+                x = activitySnapshot.blockCenterX,
+                y = activitySnapshot.blockCenterY,
+            )
+            waitForReactionIdleAtFixedPoint(
+                point = reactionPoint,
+                timeoutMs = 5_000L,
+                observationMode = observationMode,
+            )
 
-                val tapResponse = operationApi.inputTap(
-                    InputTapRequest(
-                        x = colorMatch.point.x,
-                        y = colorMatch.point.y,
-                    )
-                )
-                val clickDispatchedAtMs = monotonicNowMs()
-                Log.i(
-                    "benchmark_color_reaction round=${roundIndex + 1} phase=tap_dispatched provider=${tapResponse.provider} latencyMs=${clickDispatchedAtMs - detectedAtMs}"
-                )
-                val appSnapshot = waitForReactionRoundCompletion(
-                    runToken = runToken,
-                    expectedCycleId = expectedCompletedRounds,
-                    timeoutMs = 4_000L,
-                )
-                waitForTargetGone(
-                    target = targetColor,
-                    tolerance = request.tolerance,
-                    point = reactionPoint,
-                    timeoutMs = 2_000L,
-                    observationMode = observationMode,
-                )
-                val targetVisibleAtMs = appSnapshot.lastCompletedVisibleAtMs
-                val clickCompletedAtMs = appSnapshot.lastCompletedClickedAtMs
-                check(targetVisibleAtMs >= 0L) {
-                    "Invalid target visible timestamp for round $expectedCompletedRounds: $appSnapshot"
-                }
-                check(clickCompletedAtMs >= 0L) {
-                    "Invalid target clicked timestamp for round $expectedCompletedRounds: $appSnapshot"
-                }
-                val endToEndLatencyMs = (clickCompletedAtMs - targetVisibleAtMs).coerceAtLeast(0L)
-                val findColorLatencyMs = (detectedAtMs - targetVisibleAtMs).coerceAtLeast(0L)
-                val postTargetFrameWaitMs = colorMatch.matchedFrameElapsedMs
-                    ?.takeIf { it >= targetVisibleAtMs }
-                    ?.let { (it - targetVisibleAtMs).coerceAtLeast(0L) }
-                val frameAnalysisMs = colorMatch.matchedFrameElapsedMs
-                    ?.let { matchedFrameElapsedMs ->
-                        (detectedAtMs - matchedFrameElapsedMs).coerceAtLeast(0L)
+            val useAtomicPixelPolling = when (observationMode) {
+                BenchmarkObservationMode.AUTO -> selectedAtomicRuntime?.isAvailable() == true
+                BenchmarkObservationMode.ATOMIC -> {
+                    check(selectedAtomicRuntime?.isAvailable() == true) {
+                        "Atomic observation mode requested, but atomic vision provider is unavailable."
                     }
-                    ?.coerceAtMost(findColorLatencyMs)
-                    ?: colorMatch.frameAnalysisMs.coerceAtLeast(0L).coerceAtMost(findColorLatencyMs)
-                val frameAcquireWaitMs = postTargetFrameWaitMs
-                    ?.coerceAtMost(findColorLatencyMs)
-                    ?: colorMatch.frameAcquireWaitMs
-                        .takeIf { it >= 0L }
-                        ?.coerceAtMost(findColorLatencyMs.coerceAtLeast(0L))
-                    ?: colorMatch.frameIntervalEstimateMs
-                        ?.takeIf { it >= 0L }
-                        ?.let { minOf(it, (findColorLatencyMs - frameAnalysisMs).coerceAtLeast(0L)) }
-                    ?: (findColorLatencyMs - frameAnalysisMs).coerceAtLeast(0L)
-                val clickDispatchLatencyMs = (clickDispatchedAtMs - detectedAtMs).coerceAtLeast(0L)
-                val clickCompletionLatencyMs = (clickCompletedAtMs - clickDispatchedAtMs).coerceAtLeast(0L)
-                val agentObservationLatencyMs = findColorLatencyMs
-                val agentActionLatencyMs = (findColorLatencyMs + clickDispatchLatencyMs).coerceAtLeast(0L)
-                Log.i(
-                    "benchmark_color_reaction round=${roundIndex + 1} phase=metrics " +
-                        "targetVisibleAtMs=$targetVisibleAtMs detectedAtMs=$detectedAtMs matchedFrameElapsedMs=${colorMatch.matchedFrameElapsedMs} " +
-                        "findColorLatencyMs=$findColorLatencyMs frameAcquireWaitMs=$frameAcquireWaitMs frameAnalysisMs=$frameAnalysisMs " +
-                        "roiLastFrameIntervalMs=${colorMatch.roiLastFrameIntervalMs} roiAverageFrameIntervalMs=${colorMatch.roiAverageFrameIntervalMs} " +
-                        "frameSource=${colorMatch.frameSourceType}"
-                )
-
-                roundResults += BenchmarkColorReactionRoundResult(
-                    roundIndex = expectedCompletedRounds,
-                    targetVisibleAtMs = targetVisibleAtMs,
-                    detectedAtMs = detectedAtMs,
-                    clickDispatchedAtMs = clickDispatchedAtMs,
-                    clickCompletedAtMs = clickCompletedAtMs,
-                    agentObservationLatencyMs = agentObservationLatencyMs,
-                    agentActionLatencyMs = agentActionLatencyMs,
-                    endToEndLatencyMs = endToEndLatencyMs,
-                    findColorLatencyMs = findColorLatencyMs,
-                    frameAcquireWaitMs = frameAcquireWaitMs,
-                    frameAnalysisMs = frameAnalysisMs,
-                    roiLastFrameIntervalMs = colorMatch.roiLastFrameIntervalMs ?: -1L,
-                    roiAverageFrameIntervalMs = colorMatch.roiAverageFrameIntervalMs ?: -1L,
-                    clickDispatchLatencyMs = clickDispatchLatencyMs,
-                    clickCompletionLatencyMs = clickCompletionLatencyMs,
-                    targetVisibleUiFps = appSnapshot.lastCompletedVisibleUiFps,
-                    clickCompletedUiFps = appSnapshot.lastCompletedClickedUiFps,
-                    matchedX = colorMatch.point.x,
-                    matchedY = colorMatch.point.y,
-                    matchedHex = colorMatch.hex,
-                    frameSourceType = colorMatch.frameSourceType,
-                    clickProvider = tapResponse.provider,
-                )
-                Log.i(
-                    "benchmark_color_reaction round=${roundIndex + 1} phase=round_done endToEndLatencyMs=$endToEndLatencyMs findColorLatencyMs=$findColorLatencyMs frameAcquireWaitMs=$frameAcquireWaitMs frameAnalysisMs=$frameAnalysisMs clickDispatchLatencyMs=$clickDispatchLatencyMs clickCompletionLatencyMs=$clickCompletionLatencyMs"
-                )
+                    true
+                }
+                BenchmarkObservationMode.SURFACE_MIRROR_ATOMIC -> {
+                    check(selectedAtomicRuntime?.isAvailable() == true) {
+                        "Surface mirror atomic observation mode requested, but atomic vision provider is unavailable."
+                    }
+                    true
+                }
+                BenchmarkObservationMode.NATIVE_SNAPSHOT -> false
             }
-        } finally {
+            val useRoiSnapshotPolling = when (observationMode) {
+                BenchmarkObservationMode.AUTO -> !useAtomicPixelPolling && frameCoordinator.hasSnapshotSource()
+                BenchmarkObservationMode.ATOMIC -> false
+                BenchmarkObservationMode.SURFACE_MIRROR_ATOMIC -> false
+                BenchmarkObservationMode.NATIVE_SNAPSHOT -> {
+                    check(frameCoordinator.hasSnapshotSource()) {
+                        "Native snapshot observation mode requested, but snapshot source is unavailable."
+                    }
+                    true
+                }
+            }
+            Log.i(
+                "benchmark_color_reaction start rounds=${request.rounds} target=${targetColor.toHex()} tolerance=${request.tolerance} mode=${observationMode.wireValue} atomicWait=${atomicWaitStrategy.wireValue} roi=$useRoiSnapshotPolling atomic=$useAtomicPixelPolling point=${reactionPoint.x},${reactionPoint.y} runToken=$runToken"
+            )
+            val useStreamPolling = !useRoiSnapshotPolling && !useAtomicPixelPolling
             if (useStreamPolling) {
-                finalStreamStatus = runCatching { visionApi.streamStop() }.getOrElse { finalStreamStatus }
+                visionApi.streamStart(StreamStartRequest(intervalMs = request.streamIntervalMs))
+            }
+            var finalStreamStatus = visionApi.streamStatus()
+            try {
+                if (useStreamPolling) {
+                    waitForCapturedFrames(3, 5_000L)
+                }
+
+                repeat(request.rounds) { roundIndex ->
+                    val expectedCompletedRounds = roundIndex + 1
+                    waitForReactionCycleReady(
+                        runToken = runToken,
+                        expectedCycleId = expectedCompletedRounds,
+                        timeoutMs = 6_000L,
+                    )
+                    Log.i("benchmark_color_reaction round=${roundIndex + 1} phase=wait_target")
+                    val colorMatch = if (useAtomicPixelPolling) {
+                        waitForTargetWithAtomicPixelPolling(
+                            target = targetColor,
+                            tolerance = request.tolerance,
+                            point = reactionPoint,
+                            timeoutMs = request.timeoutPerRoundMs,
+                            atomicRuntime = selectedAtomicRuntime ?: error("Atomic runtime unavailable"),
+                            atomicWaitStrategy = atomicWaitStrategy,
+                        )
+                    } else if (useRoiSnapshotPolling) {
+                        waitForTargetWithSnapshotRoiPolling(
+                            target = targetColor,
+                            tolerance = request.tolerance,
+                            point = reactionPoint,
+                            timeoutMs = request.timeoutPerRoundMs,
+                        )
+                    } else {
+                        waitForTargetOnStreamFrame(
+                            minimumSequenceExclusive = frameCoordinator.latestStreamAnalysisFrameOrNull()?.sequence ?: 0L,
+                            target = targetColor,
+                            tolerance = request.tolerance,
+                            points = listOf(reactionPoint),
+                            timeoutMs = request.timeoutPerRoundMs,
+                            frameIntervalEstimateMs = request.streamIntervalMs.toLong(),
+                        )
+                    }
+                    val detectedAtMs = monotonicNowMs()
+                    val tapResponse = operationApi.inputTap(
+                        InputTapRequest(
+                            x = colorMatch.point.x,
+                            y = colorMatch.point.y,
+                            provider = request.tapProvider,
+                        ),
+                    )
+                    val clickDispatchedAtMs = monotonicNowMs()
+                    Log.i(
+                        "benchmark_color_reaction round=${roundIndex + 1} phase=action " +
+                            "frameSource=${colorMatch.frameSourceType} hex=${colorMatch.hex} provider=${tapResponse.provider} " +
+                            "seqLatency=${colorMatch.streamObservationLatencyMs} dispatchLatency=${clickDispatchedAtMs - detectedAtMs}"
+                    )
+                    val appSnapshot = waitForReactionRoundCompletion(
+                        runToken = runToken,
+                        expectedCycleId = expectedCompletedRounds,
+                        timeoutMs = 4_000L,
+                    )
+                    waitForTargetGone(
+                        target = targetColor,
+                        tolerance = request.tolerance,
+                        point = reactionPoint,
+                        timeoutMs = 2_000L,
+                        observationMode = observationMode,
+                    )
+                    val targetVisibleAtMs = appSnapshot.lastCompletedVisibleAtMs
+                    val clickCompletedAtMs = appSnapshot.lastCompletedClickedAtMs
+                    check(targetVisibleAtMs >= 0L) {
+                        "Invalid target visible timestamp for round $expectedCompletedRounds: $appSnapshot"
+                    }
+                    check(clickCompletedAtMs >= 0L) {
+                        "Invalid target clicked timestamp for round $expectedCompletedRounds: $appSnapshot"
+                    }
+                    val endToEndLatencyMs = (clickCompletedAtMs - targetVisibleAtMs).coerceAtLeast(0L)
+                    val findColorLatencyMs = (detectedAtMs - targetVisibleAtMs).coerceAtLeast(0L)
+                    val postTargetFrameWaitMs = colorMatch.matchedFrameElapsedMs
+                        ?.takeIf { it >= targetVisibleAtMs }
+                        ?.let { (it - targetVisibleAtMs).coerceAtLeast(0L) }
+                    val frameAnalysisMs = colorMatch.matchedFrameElapsedMs
+                        ?.let { matchedFrameElapsedMs ->
+                            (detectedAtMs - matchedFrameElapsedMs).coerceAtLeast(0L)
+                        }
+                        ?.coerceAtMost(findColorLatencyMs)
+                        ?: colorMatch.frameAnalysisMs.coerceAtLeast(0L).coerceAtMost(findColorLatencyMs)
+                    val frameAcquireWaitMs = postTargetFrameWaitMs
+                        ?.coerceAtMost(findColorLatencyMs)
+                        ?: colorMatch.frameAcquireWaitMs
+                            .takeIf { it >= 0L }
+                            ?.coerceAtMost(findColorLatencyMs.coerceAtLeast(0L))
+                        ?: colorMatch.frameIntervalEstimateMs
+                            ?.takeIf { it >= 0L }
+                            ?.let { minOf(it, (findColorLatencyMs - frameAnalysisMs).coerceAtLeast(0L)) }
+                        ?: (findColorLatencyMs - frameAnalysisMs).coerceAtLeast(0L)
+                    val dispatchLatencyMs = (clickDispatchedAtMs - detectedAtMs).coerceAtLeast(0L)
+                    val completionLatencyMs = (clickCompletedAtMs - clickDispatchedAtMs).coerceAtLeast(0L)
+                    val observationLatencyMs = findColorLatencyMs
+                    val appActionLatencyMs = (endToEndLatencyMs - findColorLatencyMs).coerceAtLeast(0L)
+                    val renderedFrameCount = estimateRenderedFrameCount(
+                        durationMs = endToEndLatencyMs,
+                        startFps = appSnapshot.lastCompletedVisibleUiFps,
+                        endFps = appSnapshot.lastCompletedClickedUiFps,
+                    )
+                    val singlePointActionMs = rootRuntime?.lastTapMetrics()
+                        ?.takeIf { it.providerName == tapResponse.provider }
+                        ?.durationMs
+                        ?.coerceAtLeast(0L)
+                        ?: -1L
+                    Log.i(
+                        "benchmark_color_reaction round=${roundIndex + 1} phase=metrics " +
+                            "targetVisibleAtMs=$targetVisibleAtMs detectedAtMs=$detectedAtMs matchedFrameElapsedMs=${colorMatch.matchedFrameElapsedMs} " +
+                            "findColorLatencyMs=$findColorLatencyMs frameAcquireWaitMs=$frameAcquireWaitMs frameAnalysisMs=$frameAnalysisMs " +
+                            "roiLastFrameIntervalMs=${colorMatch.roiLastFrameIntervalMs} roiAverageFrameIntervalMs=${colorMatch.roiAverageFrameIntervalMs} " +
+                            "frameSource=${colorMatch.frameSourceType}"
+                    )
+
+                    roundResults += BenchmarkColorReactionRoundResult(
+                        roundIndex = expectedCompletedRounds,
+                        targetVisibleAtMs = targetVisibleAtMs,
+                        detectedAtMs = detectedAtMs,
+                        clickDispatchedAtMs = clickDispatchedAtMs,
+                        clickCompletedAtMs = clickCompletedAtMs,
+                        observationLatencyMs = observationLatencyMs,
+                        dispatchLatencyMs = dispatchLatencyMs,
+                        endToEndLatencyMs = endToEndLatencyMs,
+                        findColorLatencyMs = findColorLatencyMs,
+                        appActionLatencyMs = appActionLatencyMs,
+                        appRenderedFrameCount = renderedFrameCount,
+                        singleFrameAcquireMs = -1L,
+                        singlePointActionMs = singlePointActionMs,
+                        frameAcquireWaitMs = frameAcquireWaitMs,
+                        frameAnalysisMs = frameAnalysisMs,
+                        roiLastFrameIntervalMs = colorMatch.roiLastFrameIntervalMs ?: -1L,
+                        roiAverageFrameIntervalMs = colorMatch.roiAverageFrameIntervalMs ?: -1L,
+                        completionLatencyMs = completionLatencyMs,
+                        targetVisibleUiFps = appSnapshot.lastCompletedVisibleUiFps,
+                        clickCompletedUiFps = appSnapshot.lastCompletedClickedUiFps,
+                        matchedX = colorMatch.point.x,
+                        matchedY = colorMatch.point.y,
+                        matchedHex = colorMatch.hex,
+                        frameSourceType = colorMatch.frameSourceType,
+                        clickProvider = tapResponse.provider,
+                    )
+                    Log.i(
+                        "benchmark_color_reaction round=${roundIndex + 1} phase=round_done endToEndLatencyMs=$endToEndLatencyMs observationLatencyMs=$observationLatencyMs dispatchLatencyMs=$dispatchLatencyMs completionLatencyMs=$completionLatencyMs frameAcquireWaitMs=$frameAcquireWaitMs frameAnalysisMs=$frameAnalysisMs"
+                    )
+                }
+            } finally {
+                if (useStreamPolling) {
+                    finalStreamStatus = runCatching { visionApi.streamStop() }.getOrElse { finalStreamStatus }
+                }
+            }
+
+            val endToEndLatencies = roundResults.map { it.endToEndLatencyMs }
+            val observationLatencies = roundResults.map { it.observationLatencyMs }
+            val dispatchLatencies = roundResults.map { it.dispatchLatencyMs }
+            val findColorLatencies = roundResults.map { it.findColorLatencyMs }
+            val frameAcquireWaitLatencies = roundResults.map { it.frameAcquireWaitMs }
+            val frameAnalysisLatencies = roundResults.map { it.frameAnalysisMs }
+            val completionLatencies = roundResults.map { it.completionLatencyMs }
+            val roiFrameIntervals = roundResults.mapNotNull { it.roiAverageFrameIntervalMs.takeIf { value -> value >= 0L } }
+            val visibleUiFpsValues = roundResults.mapNotNull { it.targetVisibleUiFps.takeIf { fps -> fps >= 0 } }
+            val clickedUiFpsValues = roundResults.mapNotNull { it.clickCompletedUiFps.takeIf { fps -> fps >= 0 } }
+            val finalSnapshot = readInternalReactionSnapshot(runToken)
+            val bridgeState = frameCoordinator.atomicStateSnapshotOrNull() ?: selectedAtomicRuntime?.stateSnapshot()
+            val calibratedSingleFrameAcquireMs = selectedAtomicRuntime?.measureFullFrameAcquireMs()?.coerceAtLeast(0L) ?: -1L
+            val calibratedRoundResults = roundResults.map { round ->
+                round.copy(singleFrameAcquireMs = calibratedSingleFrameAcquireMs)
+            }
+            return BenchmarkColorReactionResponse(
+                packageName = packageName,
+                success = calibratedRoundResults.size == request.rounds,
+                rounds = request.rounds,
+                completedRounds = calibratedRoundResults.size,
+                streamIntervalMs = request.streamIntervalMs,
+                targetHex = request.targetHex.uppercase(),
+                tolerance = request.tolerance,
+                atomicWaitStrategy = atomicWaitStrategy.wireValue,
+                totalDurationMs = monotonicNowMs() - startedAtMs,
+                averageObservationLatencyMs = observationLatencies.averageOrZero(),
+                averageDispatchLatencyMs = dispatchLatencies.averageOrZero(),
+                averageEndToEndLatencyMs = endToEndLatencies.averageOrZero(),
+                minEndToEndLatencyMs = endToEndLatencies.minOrNull() ?: -1L,
+                maxEndToEndLatencyMs = endToEndLatencies.maxOrNull() ?: -1L,
+                averageFindColorLatencyMs = findColorLatencies.averageOrZero(),
+                averageFrameAcquireWaitMs = frameAcquireWaitLatencies.averageOrZero(),
+                averageFrameAnalysisMs = frameAnalysisLatencies.averageOrZero(),
+                averageCompletionLatencyMs = completionLatencies.averageOrZero(),
+                averageUiRenderFps = finalSnapshot?.averageUiFps ?: -1,
+                maxUiRenderFps = finalSnapshot?.maxUiFps ?: -1,
+                averageVisibleUiFps = visibleUiFpsValues.averageIntOrNegative(),
+                averageClickedUiFps = clickedUiFpsValues.averageIntOrNegative(),
+                averageRoiFrameIntervalMs = roiFrameIntervals.averageOrZero(),
+                lastRoiFrameIntervalMs = calibratedRoundResults.lastOrNull()?.roiLastFrameIntervalMs ?: -1L,
+                averageStreamFrameIntervalMs = finalStreamStatus.averageFrameIntervalMs,
+                averageStreamCaptureDurationMs = finalStreamStatus.averageCaptureDurationMs,
+                maxStreamCaptureDurationMs = finalStreamStatus.maxCaptureDurationMs,
+                averageBridgeFrameIntervalMs = bridgeState?.averageFrameIntervalMs?.takeIf { it >= 0L },
+                frameSourceType = calibratedRoundResults.lastOrNull()?.frameSourceType,
+                clickProvider = calibratedRoundResults.lastOrNull()?.clickProvider,
+                roundsResult = calibratedRoundResults,
+            )
+        } finally {
+            originalThreadPriority?.let { priority ->
+                runCatching { Process.setThreadPriority(priority) }
             }
         }
-
-        val endToEndLatencies = roundResults.map { it.endToEndLatencyMs }
-        val agentObservationLatencies = roundResults.map { it.agentObservationLatencyMs }
-        val agentActionLatencies = roundResults.map { it.agentActionLatencyMs }
-        val findColorLatencies = roundResults.map { it.findColorLatencyMs }
-        val frameAcquireWaitLatencies = roundResults.map { it.frameAcquireWaitMs }
-        val frameAnalysisLatencies = roundResults.map { it.frameAnalysisMs }
-        val clickDispatchLatencies = roundResults.map { it.clickDispatchLatencyMs }
-        val clickCompletionLatencies = roundResults.map { it.clickCompletionLatencyMs }
-        val roiFrameIntervals = roundResults.mapNotNull { it.roiAverageFrameIntervalMs.takeIf { value -> value >= 0L } }
-        val visibleUiFpsValues = roundResults.mapNotNull { it.targetVisibleUiFps.takeIf { fps -> fps >= 0 } }
-        val clickedUiFpsValues = roundResults.mapNotNull { it.clickCompletedUiFps.takeIf { fps -> fps >= 0 } }
-        val finalSnapshot = readInternalReactionSnapshot(runToken)
-        val bridgeState = frameCoordinator.atomicStateSnapshotOrNull() ?: selectedAtomicRuntime?.stateSnapshot()
-        return BenchmarkColorReactionResponse(
-            packageName = packageName,
-            success = roundResults.size == request.rounds,
-            rounds = request.rounds,
-            completedRounds = roundResults.size,
-            streamIntervalMs = request.streamIntervalMs,
-            targetHex = request.targetHex.uppercase(),
-            tolerance = request.tolerance,
-            totalDurationMs = monotonicNowMs() - startedAtMs,
-            averageAgentObservationLatencyMs = agentObservationLatencies.averageOrZero(),
-            averageAgentActionLatencyMs = agentActionLatencies.averageOrZero(),
-            averageEndToEndLatencyMs = endToEndLatencies.averageOrZero(),
-            minEndToEndLatencyMs = endToEndLatencies.minOrNull() ?: -1L,
-            maxEndToEndLatencyMs = endToEndLatencies.maxOrNull() ?: -1L,
-            averageFindColorLatencyMs = findColorLatencies.averageOrZero(),
-            averageFrameAcquireWaitMs = frameAcquireWaitLatencies.averageOrZero(),
-            averageFrameAnalysisMs = frameAnalysisLatencies.averageOrZero(),
-            averageClickDispatchLatencyMs = clickDispatchLatencies.averageOrZero(),
-            averageClickCompletionLatencyMs = clickCompletionLatencies.averageOrZero(),
-            averageUiRenderFps = finalSnapshot?.averageUiFps ?: -1,
-            maxUiRenderFps = finalSnapshot?.maxUiFps ?: -1,
-            averageVisibleUiFps = visibleUiFpsValues.averageIntOrNegative(),
-            averageClickedUiFps = clickedUiFpsValues.averageIntOrNegative(),
-            averageRoiFrameIntervalMs = roiFrameIntervals.averageOrZero(),
-            lastRoiFrameIntervalMs = roundResults.lastOrNull()?.roiLastFrameIntervalMs ?: -1L,
-            averageStreamFrameIntervalMs = finalStreamStatus.averageFrameIntervalMs,
-            averageStreamCaptureDurationMs = finalStreamStatus.averageCaptureDurationMs,
-            maxStreamCaptureDurationMs = finalStreamStatus.maxCaptureDurationMs,
-            averageBridgeFrameIntervalMs = bridgeState?.averageFrameIntervalMs?.takeIf { it >= 0L },
-            frameSourceType = roundResults.lastOrNull()?.frameSourceType,
-            clickProvider = roundResults.lastOrNull()?.clickProvider,
-            roundsResult = roundResults,
-        )
     }
 
     private fun waitForCapturedFrames(minimumFrames: Long, timeoutMs: Long) {
@@ -299,6 +354,15 @@ internal class BenchmarkColorReactionRunner(
             Thread.sleep(40)
         }
         error("Timed out waiting for captured frames >= $minimumFrames")
+    }
+
+    private fun estimateRenderedFrameCount(durationMs: Long, startFps: Int, endFps: Int): Double {
+        val fpsValues = listOf(startFps, endFps).filter { it >= 0 }
+        if (durationMs < 0L || fpsValues.isEmpty()) {
+            return -1.0
+        }
+        val averageFps = fpsValues.average()
+        return averageFps * durationMs.toDouble() / 1000.0
     }
 
     private fun ensureScreenAwakeForBenchmark() {
@@ -377,19 +441,54 @@ internal class BenchmarkColorReactionRunner(
         point: FixedDetectionPoint,
         timeoutMs: Long,
         atomicRuntime: AtomicVisionRuntime,
+        atomicWaitStrategy: AtomicWaitStrategy,
     ): FixedPointColorMatch {
         val loopStartedAtMs = monotonicNowMs()
-        atomicRuntime.waitPixel(
+        val waitResult = atomicRuntime.waitPixel(
             target = target,
             tolerance = tolerance,
             x = point.x,
             y = point.y,
             timeoutMs = timeoutMs,
-            pollMs = 4L,
-        )?.let { result ->
+            pollMs = 1L,
+            strategy = atomicWaitStrategy.wireValue,
+        )
+        waitResult?.let { result ->
             if (result.matched && result.color != null) {
-                val bridgeState = atomicRuntime.stateSnapshot()
                 val totalObservationMs = (monotonicNowMs() - loopStartedAtMs).coerceAtLeast(0L)
+                val matchedFrameToListenerMs = if (result.matchedFrameElapsedMs >= 0L && result.matchedFrameListenerElapsedMs >= 0L) {
+                    (result.matchedFrameListenerElapsedMs - result.matchedFrameElapsedMs).coerceAtLeast(0L)
+                } else {
+                    -1L
+                }
+                val listenerToSampleMs = if (result.matchedFrameListenerElapsedMs >= 0L && result.matchedFrameSampledElapsedMs >= 0L) {
+                    (result.matchedFrameSampledElapsedMs - result.matchedFrameListenerElapsedMs).coerceAtLeast(0L)
+                } else {
+                    -1L
+                }
+                val sampleToReturnMs = if (result.matchedFrameSampledElapsedMs >= 0L && result.resultReturnedElapsedMs >= 0L) {
+                    (result.resultReturnedElapsedMs - result.matchedFrameSampledElapsedMs).coerceAtLeast(0L)
+                } else {
+                    -1L
+                }
+                Log.i(
+                    "benchmark_color_reaction phase=atomic_wait_match_detail " +
+                        "strategy=${atomicWaitStrategy.wireValue} point=${point.x},${point.y} totalObservationMs=$totalObservationMs " +
+                        "frameAcquireWaitMs=${result.frameAcquireWaitMs} frameAnalysisMs=${result.frameAnalysisMs} " +
+                        "matchedFrameElapsedMs=${result.matchedFrameElapsedMs} matchedFrameListenerElapsedMs=${result.matchedFrameListenerElapsedMs} " +
+                        "matchedFrameSampledElapsedMs=${result.matchedFrameSampledElapsedMs} resultReturnedElapsedMs=${result.resultReturnedElapsedMs} " +
+                        "roiPreWaitMs=${result.roiPreWaitMs} " +
+                        "matchedFrameToListenerMs=$matchedFrameToListenerMs listenerToSampleMs=$listenerToSampleMs sampleToReturnMs=$sampleToReturnMs " +
+                        "roiSessionBuildMs=${result.roiSessionBuildMs} roiSessionReused=${result.roiSessionReused} " +
+                        "roiLastFrameIntervalMs=${result.roiLastFrameIntervalMs} roiAverageFrameIntervalMs=${result.roiAverageFrameIntervalMs} " +
+                        "frameSource=${result.frameSourceType} seq=${result.sequence}"
+                )
+                val frameIntervalEstimateMs = result.roiAverageFrameIntervalMs
+                    .takeIf { it >= 0L }
+                    ?: result.roiLastFrameIntervalMs.takeIf { it >= 0L }
+                    ?: atomicRuntime.stateSnapshot()
+                        ?.averageFrameIntervalMs
+                        ?.takeIf { it >= 0L }
                 return FixedPointColorMatch(
                     point = point,
                     hex = result.color.toHex(),
@@ -398,11 +497,14 @@ internal class BenchmarkColorReactionRunner(
                     frameAcquireWaitMs = result.frameAcquireWaitMs,
                     frameAnalysisMs = result.frameAnalysisMs,
                     matchedFrameElapsedMs = result.matchedFrameElapsedMs.takeIf { it >= 0L },
-                    frameIntervalEstimateMs = bridgeState?.averageFrameIntervalMs?.takeIf { it >= 0L },
+                    frameIntervalEstimateMs = frameIntervalEstimateMs,
                     roiLastFrameIntervalMs = result.roiLastFrameIntervalMs.takeIf { it >= 0L },
                     roiAverageFrameIntervalMs = result.roiAverageFrameIntervalMs.takeIf { it >= 0L },
                 )
             }
+        }
+        if (atomicWaitStrategy != AtomicWaitStrategy.AUTO) {
+            error("Atomic wait strategy ${atomicWaitStrategy.wireValue} timed out waiting for target color on fixed point")
         }
         val deadline = monotonicNowMs() + timeoutMs
         var lastObservedSequence = -1L
@@ -416,7 +518,7 @@ internal class BenchmarkColorReactionRunner(
                         "benchmark_color_reaction phase=atomic_wait skip=true iteration=$iteration sequence=${sample?.sequence ?: -1} lastObservedSequence=$lastObservedSequence"
                     )
                 }
-                Thread.sleep(4)
+                Thread.sleep(1)
                 continue
             }
             lastObservedSequence = sample.sequence
@@ -436,7 +538,7 @@ internal class BenchmarkColorReactionRunner(
                     frameIntervalEstimateMs = atomicRuntime.stateSnapshot()?.averageFrameIntervalMs?.takeIf { it >= 0L },
                 )
             }
-            Thread.sleep(4)
+            Thread.sleep(1)
         }
         Log.w(
             "benchmark_color_reaction phase=atomic_wait timeout point=${point.x},${point.y} lastSequence=$lastObservedSequence timeoutMs=$timeoutMs"

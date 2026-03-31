@@ -8,6 +8,24 @@ import java.nio.ByteBuffer
 class JNI {
 
     external fun bootstrap(): String
+    external fun evdevDescribeTouchDevice(): String?
+    external fun evdevTap(
+        x: Int,
+        y: Int,
+        displayWidth: Int,
+        displayHeight: Int,
+    ): String?
+    external fun uinputPrepare(
+        width: Int,
+        height: Int,
+    ): Boolean
+    external fun uinputTap(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+    ): Boolean
+
     external fun samplePixelRgbaDirect(
         buffer: ByteBuffer,
         rowStride: Int,

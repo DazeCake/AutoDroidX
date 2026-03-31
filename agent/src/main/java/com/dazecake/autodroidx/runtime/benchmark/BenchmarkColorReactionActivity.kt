@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -25,6 +26,7 @@ internal class BenchmarkColorReactionActivity : Activity() {
     private lateinit var motionView: BenchmarkMotionView
     private lateinit var blockView: View
     private lateinit var statusView: TextView
+    private lateinit var debugView: TextView
 
     private var currentConfig: InternalBenchmarkRunConfig? = null
     private var blockCenterX: Int = -1
@@ -53,6 +55,15 @@ internal class BenchmarkColorReactionActivity : Activity() {
     private var fpsWindowStartNs: Long = 0L
     private var fpsWindowFrameCount: Int = 0
     private var fpsAccumulated: Long = 0L
+    private var activityDownCount: Int = 0
+    private var activityUpCount: Int = 0
+    private var blockDownCount: Int = 0
+    private var blockUpCount: Int = 0
+    private var blockClickCount: Int = 0
+    private var acceptedClickCount: Int = 0
+    private var rejectedClickCount: Int = 0
+    private var lastTapAccepted: Boolean = false
+    private var lastTapReason: String = "none"
 
     private val prepareRunnable = Runnable { prepareCycle() }
     private val revealRunnable = Runnable { revealTarget() }
@@ -90,20 +101,39 @@ internal class BenchmarkColorReactionActivity : Activity() {
         super.onPause()
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        logMotion("activity", ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
     private fun setupContentView() {
         rootView = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#10151B"))
+            setOnTouchListener { _, event ->
+                logMotion("root", event)
+                false
+            }
         }
         motionView = BenchmarkMotionView(this)
         blockView = View(this).apply {
             setBackgroundColor(Color.parseColor(IDLE_HEX))
             isClickable = true
+            setOnTouchListener { _, event ->
+                logMotion("block", event)
+                false
+            }
             setOnClickListener { handleBlockTap() }
         }
         statusView = TextView(this).apply {
             setTextColor(Color.parseColor("#E8EEF7"))
             textSize = 14f
             setBackgroundColor(Color.parseColor("#66000000"))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        debugView = TextView(this).apply {
+            setTextColor(Color.parseColor("#F7F2E8"))
+            textSize = 13f
+            setBackgroundColor(Color.parseColor("#77220F0B"))
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         rootView.addView(
@@ -118,6 +148,15 @@ internal class BenchmarkColorReactionActivity : Activity() {
             FrameLayout.LayoutParams(dp(BLOCK_SIZE_DP), dp(BLOCK_SIZE_DP)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
                 topMargin = dp(BLOCK_TOP_MARGIN_DP)
+            }
+        )
+        rootView.addView(
+            debugView,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.TOP
+                leftMargin = dp(16)
+                rightMargin = dp(16)
+                topMargin = dp(24)
             }
         )
         rootView.addView(
@@ -170,6 +209,15 @@ internal class BenchmarkColorReactionActivity : Activity() {
         lastCompletedVisibleUiFps = -1
         lastCompletedClickedUiFps = -1
         lastLatencyMs = -1L
+        activityDownCount = 0
+        activityUpCount = 0
+        blockDownCount = 0
+        blockUpCount = 0
+        blockClickCount = 0
+        acceptedClickCount = 0
+        rejectedClickCount = 0
+        lastTapAccepted = false
+        lastTapReason = "reset"
         blockView.setBackgroundColor(Color.parseColor(IDLE_HEX))
         publishSnapshot(activityReady = blockCenterX >= 0 && blockCenterY >= 0)
     }
@@ -211,16 +259,36 @@ internal class BenchmarkColorReactionActivity : Activity() {
         targetVisibleAtMs = SystemClock.elapsedRealtime()
         targetVisibleUiFps = currentUiFps
         targetClickedAtMs = -1L
+        Log.i(
+            "benchmark_activity target visible cycle=$cycleId visibleAtMs=$targetVisibleAtMs uiFps=$targetVisibleUiFps"
+        )
         blockView.setBackgroundColor(Color.parseColor(config.targetHex))
         publishSnapshot(activityReady = true)
     }
 
     private fun handleBlockTap() {
         val config = currentConfig ?: return
-        if (!targetVisible || targetVisibleCycleId != cycleId || completedRounds >= config.rounds) {
+        blockClickCount += 1
+        val rejectReason = when {
+            completedRounds >= config.rounds -> "finished"
+            !targetVisible -> "not_visible"
+            targetVisibleCycleId != cycleId -> "cycle_mismatch"
+            else -> null
+        }
+        if (rejectReason != null) {
+            rejectedClickCount += 1
+            lastTapAccepted = false
+            lastTapReason = rejectReason
+            Log.i("benchmark_activity click rejected cycle=$cycleId reason=$rejectReason x=$blockCenterX y=$blockCenterY")
+            publishSnapshot(activityReady = true)
             return
         }
+        lastTapAccepted = true
+        lastTapReason = "accepted"
         val clickedAtMs = SystemClock.elapsedRealtime()
+        Log.i(
+            "benchmark_activity click accepted cycle=$cycleId x=$blockCenterX y=$blockCenterY visibleAtMs=$targetVisibleAtMs clickedAtMs=$clickedAtMs latencyMs=${(clickedAtMs - targetVisibleAtMs).coerceAtLeast(0L)}"
+        )
         lastCompletedCycleId = cycleId
         lastCompletedArmedAtMs = armedAtMs
         lastCompletedVisibleAtMs = targetVisibleAtMs
@@ -228,6 +296,7 @@ internal class BenchmarkColorReactionActivity : Activity() {
         lastCompletedVisibleUiFps = targetVisibleUiFps
         lastCompletedClickedUiFps = currentUiFps
         lastLatencyMs = (clickedAtMs - targetVisibleAtMs).coerceAtLeast(0L)
+        acceptedClickCount += 1
         completedRounds += 1
         targetClickedAtMs = clickedAtMs
         targetVisible = false
@@ -252,6 +321,23 @@ internal class BenchmarkColorReactionActivity : Activity() {
             append(" ui_fps=").append(currentUiFps)
             append(" avg_ui_fps=").append(averageUiFps)
             append(" center=(").append(blockCenterX).append(',').append(blockCenterY).append(')')
+            append('\n')
+            append("touch activity d/u=").append(activityDownCount).append('/').append(activityUpCount)
+            append(" block d/u=").append(blockDownCount).append('/').append(blockUpCount)
+            append(" accepted=").append(acceptedClickCount)
+        }
+        debugView.text = buildString {
+            append("block click=").append(blockClickCount)
+            append(" accepted=").append(acceptedClickCount)
+            append(" rejected=").append(rejectedClickCount)
+            append('\n')
+            append("last tap accepted=").append(lastTapAccepted)
+            append(" reason=").append(lastTapReason)
+            append('\n')
+            append("armed_at=").append(armedAtMs)
+            append(" visible_at=").append(targetVisibleAtMs)
+            append(" clicked_at=").append(targetClickedAtMs)
+            append(" latency=").append(lastLatencyMs)
         }
         InternalBenchmarkReactionStore.updateSnapshot(
             context = this,
@@ -282,6 +368,15 @@ internal class BenchmarkColorReactionActivity : Activity() {
                 lastCompletedVisibleUiFps = lastCompletedVisibleUiFps,
                 lastCompletedClickedUiFps = lastCompletedClickedUiFps,
                 lastLatencyMs = lastLatencyMs,
+                activityDownCount = activityDownCount,
+                activityUpCount = activityUpCount,
+                blockDownCount = blockDownCount,
+                blockUpCount = blockUpCount,
+                blockClickCount = blockClickCount,
+                acceptedClickCount = acceptedClickCount,
+                rejectedClickCount = rejectedClickCount,
+                lastTapAccepted = lastTapAccepted,
+                lastTapReason = lastTapReason,
             )
         )
     }
@@ -306,6 +401,34 @@ internal class BenchmarkColorReactionActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (resources.displayMetrics.density * value).toInt()
+
+    private fun logMotion(source: String, event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> when (source) {
+                "activity" -> activityDownCount += 1
+                "block" -> blockDownCount += 1
+            }
+            MotionEvent.ACTION_UP -> when (source) {
+                "activity" -> activityUpCount += 1
+                "block" -> blockUpCount += 1
+            }
+        }
+        Log.i(
+            "benchmark_activity motion source=$source action=${motionActionName(event.actionMasked)} " +
+                "x=${event.rawX.toInt()} y=${event.rawY.toInt()} downTime=${event.downTime} eventTime=${event.eventTime}"
+        )
+        if (source == "activity" || source == "block") {
+            publishSnapshot(activityReady = blockCenterX >= 0 && blockCenterY >= 0)
+        }
+    }
+
+    private fun motionActionName(action: Int): String = when (action) {
+        MotionEvent.ACTION_DOWN -> "down"
+        MotionEvent.ACTION_UP -> "up"
+        MotionEvent.ACTION_MOVE -> "move"
+        MotionEvent.ACTION_CANCEL -> "cancel"
+        else -> action.toString()
+    }
 
     private companion object {
         const val BLOCK_SIZE_DP: Int = 160

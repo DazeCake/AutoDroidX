@@ -9,6 +9,7 @@ data class ServerOptions(
     val y2: Int?,
     val text: String?,
     val keyevent: String?,
+    val provider: String?,
     val packageName: String?,
     val activityName: String?,
     val resourceId: String?,
@@ -20,6 +21,7 @@ data class ServerOptions(
     val rounds: Int?,
     val mode: String?,
     val tolerance: Int?,
+    val atomicWait: String?,
 ) {
     enum class Command {
         LIST_DEVICES,
@@ -72,6 +74,7 @@ data class ServerOptions(
                     y2 = null,
                     text = null,
                     keyevent = null,
+                    provider = null,
                     packageName = null,
                     activityName = null,
                     resourceId = null,
@@ -83,6 +86,7 @@ data class ServerOptions(
                     rounds = null,
                     mode = null,
                     tolerance = null,
+                    atomicWait = null,
                 )
             }
 
@@ -133,6 +137,7 @@ data class ServerOptions(
             var y2: Int? = null
             var text: String? = null
             var keyevent: String? = null
+            var provider: String? = null
             var packageName: String? = null
             var activityName: String? = null
             var resourceId: String? = null
@@ -144,6 +149,7 @@ data class ServerOptions(
             var rounds: Int? = null
             var mode: String? = null
             var tolerance: Int? = null
+            var atomicWait: String? = null
             var index = 1
             while (index < args.size) {
                 when (val arg = args[index]) {
@@ -186,6 +192,12 @@ data class ServerOptions(
                     "--keyevent" -> {
                         index += 1
                         keyevent = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--provider" -> {
+                        index += 1
+                        provider = args.getOrNull(index)
                             ?: throw IllegalArgumentException("Missing value for $arg")
                     }
 
@@ -255,14 +267,20 @@ data class ServerOptions(
                             ?: throw IllegalArgumentException("Missing or invalid value for $arg")
                     }
 
+                    "--atomic-wait" -> {
+                        index += 1
+                        atomicWait = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
                     else -> throw IllegalArgumentException("Unknown option: $arg")
                 }
                 index += 1
             }
 
-            validate(command, x, y, x2, y2, text, keyevent, packageName, activityName, resourceId, mode, tolerance, intervalMs, limit)
+            validate(command, x, y, x2, y2, text, keyevent, provider, packageName, activityName, resourceId, mode, tolerance, intervalMs, limit, atomicWait)
             return ServerOptions(
-                command, serial, x, y, x2, y2, text, keyevent, packageName, activityName, resourceId, indexValue, timeoutMs, durationMs, intervalMs, limit, rounds, mode, tolerance
+                command, serial, x, y, x2, y2, text, keyevent, provider, packageName, activityName, resourceId, indexValue, timeoutMs, durationMs, intervalMs, limit, rounds, mode, tolerance, atomicWait
             )
         }
 
@@ -274,6 +292,7 @@ data class ServerOptions(
             y2: Int?,
             text: String?,
             keyevent: String?,
+            provider: String?,
             packageName: String?,
             activityName: String?,
             resourceId: String?,
@@ -281,6 +300,7 @@ data class ServerOptions(
             tolerance: Int?,
             intervalMs: Int?,
             limit: Int?,
+            atomicWait: String?,
         ) {
             when (command) {
                 Command.ACCESSIBILITY_AUTHORIZE -> {
@@ -320,6 +340,9 @@ data class ServerOptions(
 
                 Command.INPUT_TAP -> {
                     require(x != null && y != null) { "input_tap requires --x and --y" }
+                    require(provider == null || provider in setOf("root_evdev_direct", "root_uinput_direct", "root_uinput_direct_async")) {
+                        "input_tap --provider 目前仅支持: root_evdev_direct, root_uinput_direct, root_uinput_direct_async"
+                    }
                 }
 
                 Command.SAMPLE_PIXEL -> {
@@ -351,6 +374,12 @@ data class ServerOptions(
                 Command.BENCHMARK_COLOR_REACTION -> {
                     require(mode == null || mode in setOf("auto", "atomic", "surface_mirror_atomic", "native_snapshot")) {
                         "benchmark_color_reaction --mode must be one of: auto, atomic, surface_mirror_atomic, native_snapshot"
+                    }
+                    require(provider == null || provider in setOf("root_uinput_direct", "root_uinput_direct_async", "root_evdev_direct", "root_bridge_async")) {
+                        "benchmark_color_reaction --provider 目前仅支持: root_uinput_direct, root_uinput_direct_async, root_evdev_direct, root_bridge_async"
+                    }
+                    require(atomicWait == null || atomicWait in setOf("auto", "roi", "full_frame")) {
+                        "benchmark_color_reaction --atomic-wait must be one of: auto, roi, full_frame"
                     }
                 }
 

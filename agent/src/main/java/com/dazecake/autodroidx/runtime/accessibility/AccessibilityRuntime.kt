@@ -16,6 +16,7 @@ interface AccessibilityRuntime {
     fun state(): AccessibilityRuntimeState
     fun currentActivity(): FocusedComponent?
     fun dumpUi(): String?
+    fun inputTap(x: Int, y: Int): JsonObject?
     fun tapUiText(text: String, index: Int): JsonObject?
     fun tapUiResourceId(resourceId: String, index: Int): JsonObject?
 }
@@ -29,6 +30,7 @@ class UnavailableAccessibilityRuntime : AccessibilityRuntime {
 
     override fun currentActivity(): FocusedComponent? = null
     override fun dumpUi(): String? = null
+    override fun inputTap(x: Int, y: Int): JsonObject? = null
     override fun tapUiText(text: String, index: Int): JsonObject? = null
     override fun tapUiResourceId(resourceId: String, index: Int): JsonObject? = null
 }
@@ -72,6 +74,9 @@ class BridgeAccessibilityRuntime(
 
     override fun dumpUi(): String? =
         bridgeClient.dumpUi()["xml"]?.jsonPrimitive?.contentOrNull?.ifBlank { null }
+
+    override fun inputTap(x: Int, y: Int): JsonObject? =
+        bridgeClient.inputTap(x, y)
 
     override fun tapUiText(text: String, index: Int): JsonObject? =
         bridgeClient.tapUiText(text, index)

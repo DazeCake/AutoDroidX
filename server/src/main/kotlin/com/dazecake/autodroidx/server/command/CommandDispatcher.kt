@@ -136,7 +136,12 @@ class CommandDispatcher(
             )
         )
         is InputTapCommand -> InputActionResult(
-            AgentLauncher(adbClient).inputTap(resolveSerial(command.serial), command.x, command.y)
+            AgentLauncher(adbClient).inputTap(
+                resolveSerial(command.serial),
+                command.x,
+                command.y,
+                command.provider,
+            )
         )
         is InputSwipeCommand -> InputActionResult(
             AgentLauncher(adbClient).inputSwipe(
@@ -180,6 +185,8 @@ class CommandDispatcher(
                 timeoutMs = command.timeoutMs,
                 tolerance = command.tolerance,
                 mode = command.mode,
+                provider = command.provider,
+                atomicWait = command.atomicWait,
             )
         )
     }

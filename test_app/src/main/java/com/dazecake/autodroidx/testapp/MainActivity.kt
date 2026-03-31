@@ -479,8 +479,8 @@ class MainActivity : AppCompatActivity() {
         const val REACTION_PREPARE_DELAY_MS: Long = 800L
         const val REACTION_ROUND_COOLDOWN_MS: Long = 700L
         const val REACTION_ROUND_POST_COMPLETE_HOLD_MS: Long = 2_400L
-        const val REACTION_TARGET_DELAY_MIN_MS: Long = 1200L
-        const val REACTION_TARGET_DELAY_MAX_MS: Long = 2600L
+        const val REACTION_TARGET_DELAY_MIN_MS: Long = 350L
+        const val REACTION_TARGET_DELAY_MAX_MS: Long = 900L
         const val REACTION_TARGET_HEX: String = "#FF4DDB"
 
         val FRAME_PROBE_PALETTE: List<String> = listOf(

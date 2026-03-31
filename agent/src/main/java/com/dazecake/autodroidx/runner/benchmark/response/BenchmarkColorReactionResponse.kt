@@ -14,17 +14,17 @@ import kotlinx.serialization.Serializable
  * @property streamIntervalMs 实际使用的帧流间隔。
  * @property targetHex 目标颜色。
  * @property tolerance 实际使用的容差。
+ * @property atomicWaitStrategy 实际使用的 atomic 单点等待策略。
  * @property totalDurationMs 整个基准测试总耗时。
- * @property averageAgentObservationLatencyMs agent 平均观察到目标耗时。
- * @property averageAgentActionLatencyMs agent 平均开始等待到发出点击耗时。
+ * @property averageObservationLatencyMs agent 平均观察段耗时。
+ * @property averageDispatchLatencyMs agent 平均派发段耗时。
  * @property averageEndToEndLatencyMs 应用侧平均总延迟。
  * @property minEndToEndLatencyMs 应用侧最小总延迟。
  * @property maxEndToEndLatencyMs 应用侧最大总延迟。
  * @property averageFindColorLatencyMs runner 平均找色延迟。
  * @property averageFrameAcquireWaitMs 找色阶段平均帧等待时长。
  * @property averageFrameAnalysisMs 找色阶段平均分析时长。
- * @property averageClickDispatchLatencyMs runner 平均点击派发延迟。
- * @property averageClickCompletionLatencyMs 应用确认点击完成的平均延迟。
+ * @property averageCompletionLatencyMs 应用确认点击完成的平均延迟。
  * @property averageUiRenderFps 页面平均 UI 渲染 fps。
  * @property maxUiRenderFps 页面最高 UI 渲染 fps。
  * @property averageVisibleUiFps 目标出现时的平均 UI fps。
@@ -55,12 +55,14 @@ data class BenchmarkColorReactionResponse(
     val targetHex: String,
     @SerialName("tolerance")
     val tolerance: Int,
+    @SerialName("atomicWaitStrategy")
+    val atomicWaitStrategy: String,
     @SerialName("totalDurationMs")
     val totalDurationMs: Long,
-    @SerialName("averageAgentObservationLatencyMs")
-    val averageAgentObservationLatencyMs: Long,
-    @SerialName("averageAgentActionLatencyMs")
-    val averageAgentActionLatencyMs: Long,
+    @SerialName("averageObservationLatencyMs")
+    val averageObservationLatencyMs: Long,
+    @SerialName("averageDispatchLatencyMs")
+    val averageDispatchLatencyMs: Long,
     @SerialName("averageEndToEndLatencyMs")
     val averageEndToEndLatencyMs: Long,
     @SerialName("minEndToEndLatencyMs")
@@ -73,10 +75,8 @@ data class BenchmarkColorReactionResponse(
     val averageFrameAcquireWaitMs: Long,
     @SerialName("averageFrameAnalysisMs")
     val averageFrameAnalysisMs: Long,
-    @SerialName("averageClickDispatchLatencyMs")
-    val averageClickDispatchLatencyMs: Long,
-    @SerialName("averageClickCompletionLatencyMs")
-    val averageClickCompletionLatencyMs: Long,
+    @SerialName("averageCompletionLatencyMs")
+    val averageCompletionLatencyMs: Long,
     @SerialName("averageUiRenderFps")
     val averageUiRenderFps: Int,
     @SerialName("maxUiRenderFps")

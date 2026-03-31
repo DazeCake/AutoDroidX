@@ -22,13 +22,10 @@ class RootAtomicVisionRuntime(
         if (!ensureBridgeReady()) {
             return null
         }
-        val startedAtMs = android.os.SystemClock.elapsedRealtime()
         val result = runCatching { bridgeClient.samplePixel(x, y) }.getOrElse { error ->
             Log.w("atomic sample_pixel failed x=$x y=$y error=${error.message}")
             return null
         }
-        val durationMs = (android.os.SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
-        Log.i("atomic sample_pixel x=${result.x} y=${result.y} seq=${result.sequence} color=${result.color.toHex()} durationMs=$durationMs")
         return AtomicPixelSampleResult(
             providerName = RootVideoBridgeDefaults.PROVIDER_NAME,
             frameSourceType = result.frameSourceType,
@@ -52,15 +49,10 @@ class RootAtomicVisionRuntime(
         if (!ensureBridgeReady()) {
             return null
         }
-        val startedAtMs = android.os.SystemClock.elapsedRealtime()
         val result = runCatching { bridgeClient.findColor(target, tolerance, x, y, x2, y2) }.getOrElse { error ->
             Log.w("atomic find_color failed target=${target.toHex()} tolerance=$tolerance error=${error.message}")
             return null
         }
-        val durationMs = (android.os.SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
-        Log.i(
-            "atomic find_color target=${target.toHex()} matched=${result.matched} seq=${result.sequence} point=${result.x},${result.y} durationMs=$durationMs"
-        )
         return AtomicColorMatchResult(
             providerName = RootVideoBridgeDefaults.PROVIDER_NAME,
             frameSourceType = result.frameSourceType,
@@ -85,21 +77,15 @@ class RootAtomicVisionRuntime(
         y: Int,
         timeoutMs: Long,
         pollMs: Long,
+        strategy: String?,
     ): AtomicWaitPixelResult? {
         if (!ensureBridgeReady()) {
             return null
         }
-        val startedAtMs = android.os.SystemClock.elapsedRealtime()
         val result = runCatching { bridgeClient.waitPixel(target, tolerance, x, y, timeoutMs, pollMs) }.getOrElse { error ->
             Log.w("atomic wait_pixel failed target=${target.toHex()} x=$x y=$y timeoutMs=$timeoutMs error=${error.message}")
             return null
         }
-        val durationMs = (android.os.SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
-        Log.i(
-            "atomic wait_pixel target=${target.toHex()} matched=${result.matched} seq=${result.sequence} point=${result.x},${result.y} " +
-                "durationMs=$durationMs matchedFrameElapsedMs=${result.matchedFrameElapsedMs} " +
-                "roiLastFrameIntervalMs=${result.roiLastFrameIntervalMs} roiAverageFrameIntervalMs=${result.roiAverageFrameIntervalMs}"
-        )
         return AtomicWaitPixelResult(
             providerName = RootVideoBridgeDefaults.PROVIDER_NAME,
             frameSourceType = result.frameSourceType,
@@ -109,6 +95,12 @@ class RootAtomicVisionRuntime(
             frameAcquireWaitMs = result.frameAcquireWaitMs,
             frameAnalysisMs = result.frameAnalysisMs,
             matchedFrameElapsedMs = result.matchedFrameElapsedMs,
+            matchedFrameListenerElapsedMs = -1L,
+            matchedFrameSampledElapsedMs = -1L,
+            resultReturnedElapsedMs = -1L,
+            roiPreWaitMs = -1L,
+            roiSessionBuildMs = -1L,
+            roiSessionReused = false,
             roiLastFrameIntervalMs = result.roiLastFrameIntervalMs,
             roiAverageFrameIntervalMs = result.roiAverageFrameIntervalMs,
             matched = result.matched,
@@ -120,6 +112,9 @@ class RootAtomicVisionRuntime(
 
     override fun stateSnapshot(): RootVideoBridgeStateSnapshot? =
         if (ensureBridgeReady()) bridgeClient.stateSnapshot() else null
+
+    override fun measureFullFrameAcquireMs(): Long? =
+        stateSnapshot()?.lastCopyMs?.takeIf { it >= 0L }
 
     private fun ensureBridgeReady(): Boolean {
         if (!rootRuntime.state().enabled) {

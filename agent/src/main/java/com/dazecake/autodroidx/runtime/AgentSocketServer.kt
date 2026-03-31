@@ -6,6 +6,7 @@ import com.dazecake.autodroidx.api.vision.DefaultVisionApi
 import com.dazecake.autodroidx.plugin.PlaceholderPluginManager
 import com.dazecake.autodroidx.runner.AgentRunner
 import com.dazecake.autodroidx.runner.benchmark.BenchmarkColorReactionRunner
+import com.dazecake.autodroidx.runtime.RoutingPolicy
 import com.dazecake.autodroidx.runtime.accessibility.BridgeAccessibilityRuntime
 import com.dazecake.autodroidx.runtime.root.DefaultRootRuntime
 import com.dazecake.autodroidx.runtime.shell.ShellAppRuntime
@@ -18,7 +19,7 @@ import com.dazecake.autodroidx.runtime.vision.RootFrameSourceRuntime
 import com.dazecake.autodroidx.runtime.vision.RootAtomicVisionRuntime
 import com.dazecake.autodroidx.runtime.vision.RootVideoStreamFrameSourceRuntime
 import com.dazecake.autodroidx.runtime.vision.ShellFrameSourceRuntime
-import com.dazecake.autodroidx.runtime.vision.FallbackAtomicVisionRuntime
+import com.dazecake.autodroidx.runtime.vision.OrderedAtomicVisionRuntime
 import com.dazecake.autodroidx.runtime.vision.SurfaceControlBitmapSnapshotFrameSourceRuntime
 import com.dazecake.autodroidx.runtime.vision.SurfaceControlFrameSourceRuntime
 import com.dazecake.autodroidx.runtime.vision.SurfaceControlMirrorAtomicVisionRuntime
@@ -53,7 +54,7 @@ class AgentSocketServer(
             shell = shell,
             rootRuntime = rootRuntime,
         )
-        val atomicVisionRuntime = FallbackAtomicVisionRuntime(
+        val atomicVisionRuntime = OrderedAtomicVisionRuntime(
             preferred = surfaceMirrorAtomicVisionRuntime,
             fallback = rootAtomicVisionRuntime,
         )
@@ -64,44 +65,44 @@ class AgentSocketServer(
                         shell = shell,
                         rootRuntime = rootRuntime,
                     ),
-                    priority = 250,
-                ),
-                RuntimeFrameSource(
-                    runtime = RootFrameSourceRuntime(rootRuntime),
-                    priority = 200,
+                    priority = RoutingPolicy.SnapshotFrameSourcePriority.SURFACE_CONTROL_NATIVE_SNAPSHOT,
                 ),
                 RuntimeFrameSource(
                     runtime = SurfaceControlBitmapSnapshotFrameSourceRuntime(
                         shell = shell,
                         rootRuntime = rootRuntime,
                     ),
-                    priority = 175,
+                    priority = RoutingPolicy.SnapshotFrameSourcePriority.SURFACE_CONTROL_BITMAP_SNAPSHOT,
+                ),
+                RuntimeFrameSource(
+                    runtime = RootFrameSourceRuntime(rootRuntime),
+                    priority = RoutingPolicy.SnapshotFrameSourcePriority.ROOT_SCREENSHOT,
                 ),
                 RuntimeFrameSource(
                     runtime = ShellFrameSourceRuntime(shellUiRuntime),
-                    priority = 100,
+                    priority = RoutingPolicy.SnapshotFrameSourcePriority.SHELL_SCREENSHOT,
                 ),
             )
         )
         val streamPipeline = StreamFrameSourcePipeline(
             sources = listOf(
                 RuntimeFrameSource(
-                    runtime = RootVideoStreamFrameSourceRuntime(
-                        shell = shell,
-                        rootRuntime = rootRuntime,
-                    ),
-                    priority = 400,
-                ),
-                RuntimeFrameSource(
                     runtime = SurfaceControlFrameSourceRuntime(
                         shell = shell,
                         rootRuntime = rootRuntime,
                     ),
-                    priority = 300,
+                    priority = RoutingPolicy.StreamFrameSourcePriority.SURFACE_CONTROL_STREAM,
+                ),
+                RuntimeFrameSource(
+                    runtime = RootVideoStreamFrameSourceRuntime(
+                        shell = shell,
+                        rootRuntime = rootRuntime,
+                    ),
+                    priority = RoutingPolicy.StreamFrameSourcePriority.ROOT_VIDEO_STREAM,
                 ),
                 RuntimeFrameSource(
                     runtime = SnapshotBridgeStreamFrameSourceRuntime(snapshotPipeline),
-                    priority = 50,
+                    priority = RoutingPolicy.StreamFrameSourcePriority.SNAPSHOT_BRIDGE_STREAM,
                 ),
             )
         )
@@ -154,6 +155,7 @@ class AgentSocketServer(
                         shellUiRuntime = shellUiRuntime,
                     ),
                     frameCoordinator = frameCoordinator,
+                    rootRuntime = rootRuntime,
                     defaultAtomicVisionRuntime = atomicVisionRuntime,
                     rootAtomicVisionRuntime = rootAtomicVisionRuntime,
                     surfaceMirrorAtomicVisionRuntime = surfaceMirrorAtomicVisionRuntime,

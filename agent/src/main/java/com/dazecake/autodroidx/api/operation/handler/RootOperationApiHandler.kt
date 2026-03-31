@@ -1,5 +1,4 @@
 package com.dazecake.autodroidx.api.operation.handler
-
 import com.dazecake.autodroidx.api.operation.OperationApiHandler
 import com.dazecake.autodroidx.api.operation.mapper.unsupportedOperationHandler
 import com.dazecake.autodroidx.api.operation.request.InputKeyeventRequest
@@ -31,11 +30,12 @@ internal class RootOperationApiHandler(
     override fun canInputKeyevent(): Boolean = rootRuntime.state().enabled
     override fun canTapUiText(): Boolean = false
     override fun canTapUiResourceId(): Boolean = false
-    override fun canLaunchApp(): Boolean = rootRuntime.state().enabled
-    override fun canStopApp(): Boolean = rootRuntime.state().enabled
+    override fun canLaunchApp(): Boolean = false
+    override fun canStopApp(): Boolean = false
 
     override fun inputTap(request: InputTapRequest): InputTapResponse {
-        val result = rootRuntime.inputTap(request.x, request.y) ?: error("Root tap returned empty result")
+        val result = rootRuntime.inputTap(request.x, request.y, request.provider)
+            ?: error("Root tap returned empty result")
         return InputTapResponse(
             provider = result.providerName,
             x = request.x,

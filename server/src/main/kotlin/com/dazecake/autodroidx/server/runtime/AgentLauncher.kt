@@ -372,6 +372,8 @@ class AgentLauncher(
         timeoutMs: Long?,
         tolerance: Int?,
         mode: String?,
+        provider: String?,
+        atomicWait: String?,
     ): BenchmarkColorReactionResponse {
         AgentSession(adbClient, serial).use { session ->
             session.start()
@@ -383,20 +385,23 @@ class AgentLauncher(
                     timeoutMs?.let { put("timeoutPerRoundMs", it) }
                     tolerance?.let { put("tolerance", it) }
                     mode?.let { put("observationMode", it) }
+                    provider?.let { put("tapProvider", it) }
+                    atomicWait?.let { put("atomicWaitStrategy", it) }
                 }
             )
-            val markdownReportPath = writeBenchmarkColorReactionReport(
+            val parsedResponse = ResultFrameParser.parseBenchmarkColorReaction(
                 serial = serial,
-                response = ResultFrameParser.parseBenchmarkColorReaction(
-                    serial = serial,
-                    frame = frame,
-                    markdownReportPath = "",
-                ),
+                frame = frame,
+                markdownReportPath = "",
+            )
+            val reportPaths = writeBenchmarkColorReactionReports(
+                serial = serial,
+                response = parsedResponse,
             )
             return ResultFrameParser.parseBenchmarkColorReaction(
                 serial = serial,
                 frame = frame,
-                markdownReportPath = markdownReportPath,
+                markdownReportPath = reportPaths.markdownPath,
             )
         }
     }
@@ -823,7 +828,7 @@ class AgentLauncher(
         )
     }
 
-    fun inputTap(serial: String, x: Int, y: Int): InputActionResponse {
+    fun inputTap(serial: String, x: Int, y: Int, provider: String? = null): InputActionResponse {
         AgentSession(adbClient, serial).use { session ->
             session.start()
             val frame = session.request(
@@ -831,6 +836,7 @@ class AgentLauncher(
                 buildJsonObject {
                     put("x", x)
                     put("y", y)
+                    provider?.let { put("provider", it) }
                 }
             )
             return ResultFrameParser.parseInputAction(serial, frame, "input_tap")
@@ -1888,10 +1894,10 @@ class AgentLauncher(
         return localPath.toAbsolutePath().toString()
     }
 
-    private fun writeBenchmarkColorReactionReport(
+    private fun writeBenchmarkColorReactionReports(
         serial: String,
         response: BenchmarkColorReactionResponse,
-    ): String {
+    ): BenchmarkReportPaths {
         val workingDirectory = Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize()
         val projectRoot = if (workingDirectory.fileName?.toString() == "server") {
             workingDirectory.parent ?: workingDirectory
@@ -1902,26 +1908,23 @@ class AgentLauncher(
         Files.createDirectories(directory)
         val timestamp = LocalDateTime.now().format(SCREENSHOT_TIMESTAMP)
         val safeSerial = serial.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val path = directory.resolve("${safeSerial}-benchmark-color-reaction-$timestamp.md")
-        Files.writeString(path, buildBenchmarkColorReactionMarkdown(response))
-        return path.toAbsolutePath().toString()
+        val markdownPath = directory.resolve("${safeSerial}-benchmark-color-reaction-$timestamp.md")
+        Files.writeString(markdownPath, buildBenchmarkColorReactionMarkdown(response))
+        return BenchmarkReportPaths(
+            markdownPath = markdownPath.toAbsolutePath().toString(),
+        )
     }
+
+    private data class BenchmarkReportPaths(
+        val markdownPath: String,
+    )
 
     private fun buildBenchmarkColorReactionMarkdown(
         response: BenchmarkColorReactionResponse,
     ): String = buildString {
-        fun Long?.formatMs(): String = if (this == null || this < 0L) "不可用" else "${this}ms"
-        val waitDelayAnalysis = when {
-            response.averageFrameAcquireWaitMs < 0L ->
-                "当前没有可用的帧等待统计。"
-            response.averageBridgeFrameIntervalMs != null &&
-                response.averageBridgeFrameIntervalMs > 0L &&
-                response.averageFrameAcquireWaitMs <= response.averageBridgeFrameIntervalMs * 2L ->
-                "当前平均帧等待为 `${response.averageFrameAcquireWaitMs}ms`，bridge 平均帧间隔为 `${response.averageBridgeFrameIntervalMs}ms`。等待量级接近 1 个 bridge 帧周期，说明找色阶段主要受下一帧到达节奏影响。"
-            response.averageBridgeFrameIntervalMs != null && response.averageBridgeFrameIntervalMs > 0L ->
-                "当前平均帧等待为 `${response.averageFrameAcquireWaitMs}ms`，明显高于 bridge 平均帧间隔 `${response.averageBridgeFrameIntervalMs}ms`。这通常说明除了桥接帧节奏外，还叠加了 ROI 会话预热、显示链路滞后，或统计口径包含了匹配帧返回前的额外等待。"
-            else ->
-                "当前平均帧等待为 `${response.averageFrameAcquireWaitMs}ms`，但缺少 bridge 帧间隔统计，暂时只能确认瓶颈主要不在像素分析阶段。"
+        fun Double.formatFrameCount(): String = if (this < 0.0) "不可用" else String.format("%.2f", this)
+        val usesStreamFrameSource = response.roundsResult.any { round ->
+            round.frameSourceType.contains("stream", ignoreCase = true)
         }
         appendLine("# 找色点击基准测试报告")
         appendLine()
@@ -1931,80 +1934,34 @@ class AgentLauncher(
         appendLine("- 应用：`${response.packageName}`")
         appendLine("- 结果：`${if (response.success) "成功" else "失败"}`")
         appendLine("- 完成轮次：`${response.completedRounds}/${response.rounds}`")
-        appendLine("- 帧流间隔：`${response.streamIntervalMs}ms`")
+        if (usesStreamFrameSource) {
+            appendLine("- 帧流间隔：`${response.streamIntervalMs}ms`")
+        }
         appendLine("- 目标颜色：`${response.targetHex}`")
         appendLine("- 容差：`${response.tolerance}`")
-        appendLine("- 总耗时：`${response.totalDurationMs}ms`")
+        appendLine("- Atomic Wait 策略：`${response.atomicWaitStrategy}`")
+        appendLine("- 整组总耗时：`${response.totalDurationMs}ms`")
         appendLine("- 帧源：`${response.frameSourceType.orEmpty()}`")
         appendLine("- 点击 Provider：`${response.clickProvider.orEmpty()}`")
         appendLine()
-        appendLine("## 核心结论")
+        appendLine("## 应用侧分轮结果")
         appendLine()
-        appendLine("- agent 平均观察耗时：`${response.averageAgentObservationLatencyMs}ms`")
-        appendLine("- agent 平均动作耗时：`${response.averageAgentActionLatencyMs}ms`")
-        appendLine("- 平均应用侧总延迟：`${response.averageEndToEndLatencyMs}ms`")
-        appendLine("- 最小应用侧总延迟：`${response.minEndToEndLatencyMs}ms`")
-        appendLine("- 最大应用侧总延迟：`${response.maxEndToEndLatencyMs}ms`")
-        appendLine()
-        appendLine("## 时延拆解")
-        appendLine()
-        appendLine("- 平均找色延迟：`${response.averageFindColorLatencyMs}ms`")
-        appendLine("- 平均帧等待延迟：`${response.averageFrameAcquireWaitMs}ms`")
-        appendLine("- 平均帧分析延迟：`${response.averageFrameAnalysisMs}ms`")
-        appendLine("- 平均点击派发延迟：`${response.averageClickDispatchLatencyMs}ms`")
-        appendLine("- 平均点击完成延迟：`${response.averageClickCompletionLatencyMs}ms`")
-        appendLine("- 页面平均 UI fps：`${if (response.averageUiRenderFps >= 0) response.averageUiRenderFps else "不可用"}`")
-        appendLine("- 页面最高 UI fps：`${if (response.maxUiRenderFps >= 0) response.maxUiRenderFps else "不可用"}`")
-        appendLine("- 目标出现时平均 UI fps：`${if (response.averageVisibleUiFps >= 0) response.averageVisibleUiFps else "不可用"}`")
-        appendLine("- 点击完成时平均 UI fps：`${if (response.averageClickedUiFps >= 0) response.averageClickedUiFps else "不可用"}`")
-        appendLine("- ROI 平均帧间隔：`${response.averageRoiFrameIntervalMs.formatMs()}`")
-        appendLine("- ROI 最近帧间隔：`${response.lastRoiFrameIntervalMs.formatMs()}`")
-        appendLine("- bridge 平均帧间隔：`${response.averageBridgeFrameIntervalMs.formatMs()}`")
-        appendLine("- 流模式平均帧间隔：`${response.averageStreamFrameIntervalMs.formatMs()}`")
-        appendLine("- 流模式平均抓帧耗时：`${response.averageStreamCaptureDurationMs.formatMs()}`")
-        appendLine("- 流模式最大抓帧耗时：`${response.maxStreamCaptureDurationMs.formatMs()}`")
-        appendLine()
-        appendLine("## 原因分析")
-        appendLine()
-        appendLine("- $waitDelayAnalysis")
-        appendLine("- 当前平均帧分析延迟仅为 `${response.averageFrameAnalysisMs}ms`，说明像素采样和颜色比较开销很小。")
-        appendLine("- 当前平均点击派发延迟为 `${response.averageClickDispatchLatencyMs}ms`，点击链路仍然是总延迟的重要组成部分。")
-        appendLine("- 页面平均 UI fps 为 `${if (response.averageUiRenderFps >= 0) response.averageUiRenderFps else "不可用"}`，ROI 平均帧间隔为 `${response.averageRoiFrameIntervalMs.formatMs()}`。如果 UI fps 明显高于 ROI 抓帧频率，但观察延迟仍高，说明瓶颈更偏向 ROI 抓帧链而不是设备渲染链。")
-        appendLine()
-        appendLine("## 口径说明")
-        appendLine()
-        appendLine("- `agent 平均观察耗时`：从应用侧目标颜色出现，到 runner 检测到目标颜色的耗时。")
-        appendLine("- `agent 平均动作耗时`：从应用侧目标颜色出现，到 runner 发出点击命令的耗时。")
-        appendLine("- `平均应用侧总延迟`：从应用侧目标颜色出现，到应用侧确认点击完成的耗时。")
-        appendLine("- `平均找色延迟`：runner 在目标出现后，完成目标识别所用的耗时。")
-        appendLine("- `平均帧等待延迟`：找色延迟中用于等待下一帧可用的时间，不含像素分析。")
-        appendLine("- `平均帧分析延迟`：找色延迟中用于像素采样与颜色比对的时间。")
-        appendLine("- `平均点击派发延迟`：runner 检测到目标后，到点击命令发出的耗时。")
-        appendLine("- `平均点击完成延迟`：点击命令发出后，到应用侧确认命中完成的耗时。")
-        appendLine("- `页面平均 UI fps`：benchmark 页面基于 Choreographer 采样得到的平均渲染帧率。")
-        appendLine("- `目标出现时平均 UI fps`：每轮目标颜色刚出现时记录的页面 fps 平均值。")
-        appendLine("- `点击完成时平均 UI fps`：每轮点击完成时记录的页面 fps 平均值。")
-        appendLine("- `ROI 平均帧间隔`：ROI 镜像会话连续两帧到达之间的平均时间。")
-        appendLine("- `ROI 最近帧间隔`：最后一轮命中时 ROI 镜像会话最近一帧间隔。")
-        appendLine("- `bridge 平均帧间隔`：bridge 连续两帧到达之间的平均时间，用于判断帧源节奏。")
-        appendLine()
-        appendLine("## 分轮结果")
-        appendLine()
-        appendLine("| 轮次 | Agent 观察 (ms) | Agent 动作 (ms) | 应用侧总延迟 (ms) | 找色延迟 (ms) | 帧等待 (ms) | 帧分析 (ms) | ROI 最近帧间隔 (ms) | ROI 平均帧间隔 (ms) | 点击派发延迟 (ms) | 点击完成延迟 (ms) | 出现时 UI fps | 完成时 UI fps | 命中点 | 帧源 | 点击 Provider |")
-        appendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |")
+        appendLine("| 轮次 | 总耗时(ms) | 找色/观察耗时(ms) | 命中后完成耗时(ms) | 渲染平均帧数 |")
+        appendLine("| --- | ---: | ---: | ---: | ---: |")
         response.roundsResult.forEach { round ->
             appendLine(
-                "| ${round.roundIndex} | ${round.agentObservationLatencyMs} | ${round.agentActionLatencyMs} | ${round.endToEndLatencyMs} | ${round.findColorLatencyMs} | ${round.frameAcquireWaitMs} | ${round.frameAnalysisMs} | ${round.roiLastFrameIntervalMs} | ${round.roiAverageFrameIntervalMs} | ${round.clickDispatchLatencyMs} | ${round.clickCompletionLatencyMs} | ${round.targetVisibleUiFps} | ${round.clickCompletedUiFps} | (${round.matchedX}, ${round.matchedY}) ${round.matchedHex} | ${round.frameSourceType} | ${round.clickProvider} |"
+                "| ${round.roundIndex} | ${round.endToEndLatencyMs} | ${round.findColorLatencyMs} | ${round.appActionLatencyMs} | ${round.appRenderedFrameCount.formatFrameCount()} |"
             )
-            appendLine()
-            appendLine("应用侧周期：")
-            appendLine("```text")
-            appendLine(round.buildApplicationTimelineAscii())
-            appendLine("```")
-            appendLine("Agent 侧流程：")
-            appendLine("```text")
-            appendLine(round.buildAgentTimelineAscii())
-            appendLine("```")
+        }
+        appendLine()
+        appendLine("## Agent 侧分轮结果")
+        appendLine()
+        appendLine("| 轮次 | 观察耗时(ms) | 派发耗时(ms) | 单帧 native 基准耗时(ms) | 单点 native 基准耗时(ms) | 帧等待耗时(ms) | 帧分析耗时(ms) | 派发后完成耗时(ms) | 帧源 | 点击 Provider |")
+        appendLine("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |")
+        response.roundsResult.forEach { round ->
+            appendLine(
+                "| ${round.roundIndex} | ${round.observationLatencyMs} | ${round.dispatchLatencyMs} | ${round.singleFrameAcquireMs.takeIf { it >= 0L } ?: "不可用"} | ${round.singlePointActionMs.takeIf { it >= 0L } ?: "不可用"} | ${round.frameAcquireWaitMs} | ${round.frameAnalysisMs} | ${round.completionLatencyMs} | ${round.frameSourceType} | ${round.clickProvider} |"
+            )
         }
     }
 
@@ -2026,72 +1983,6 @@ class AgentLauncher(
             "reaction_block_6",
         )
     }
-}
-
-private fun BenchmarkColorReactionRoundResponse.buildApplicationTimelineAscii(width: Int = 48): String =
-    buildTimelineAscii(
-        totalMs = endToEndLatencyMs.coerceAtLeast(1L),
-        segments = listOf(
-            TimelineSegment('F', findColorLatencyMs, "找色"),
-            TimelineSegment('D', clickDispatchLatencyMs, "派发"),
-            TimelineSegment('C', clickCompletionLatencyMs, "完成"),
-        ),
-        width = width,
-    )
-
-private fun BenchmarkColorReactionRoundResponse.buildAgentTimelineAscii(width: Int = 48): String {
-    val waitMs = frameAcquireWaitMs.coerceAtLeast(0L)
-    val analyzeMs = frameAnalysisMs.coerceAtLeast(0L)
-    val observeOtherMs = (findColorLatencyMs - waitMs - analyzeMs).coerceAtLeast(0L)
-    return buildTimelineAscii(
-        totalMs = agentActionLatencyMs.coerceAtLeast(1L),
-        segments = listOf(
-            TimelineSegment('W', waitMs, "等帧"),
-            TimelineSegment('A', analyzeMs, "分析"),
-            TimelineSegment('O', observeOtherMs, "观察其他"),
-            TimelineSegment('D', clickDispatchLatencyMs, "派发"),
-        ),
-        width = width,
-    )
-}
-
-private data class TimelineSegment(
-    val fill: Char,
-    val durationMs: Long,
-    val label: String,
-)
-
-private fun buildTimelineAscii(
-    totalMs: Long,
-    segments: List<TimelineSegment>,
-    width: Int,
-): String {
-    if (segments.isEmpty()) {
-        return "[${"-".repeat(width)}] total=${totalMs}ms"
-    }
-    val normalizedSegments = segments.map { it.copy(durationMs = it.durationMs.coerceAtLeast(0L)) }
-    val safeTotal = totalMs.coerceAtLeast(1L)
-    val segmentWidths = normalizedSegments.map { segment ->
-        if (segment.durationMs <= 0L) 0 else ((segment.durationMs.toDouble() / safeTotal.toDouble()) * width).toInt().coerceAtLeast(1)
-    }.toMutableList()
-    var used = segmentWidths.sum()
-    while (used > width) {
-        val index = segmentWidths.indices.filter { segmentWidths[it] > 0 }.maxByOrNull { segmentWidths[it] } ?: break
-        segmentWidths[index] -= 1
-        used -= 1
-    }
-    while (used < width) {
-        val index = normalizedSegments.indices.maxByOrNull { normalizedSegments[it].durationMs } ?: break
-        segmentWidths[index] += 1
-        used += 1
-    }
-    val bar = buildString {
-        normalizedSegments.indices.forEach { index ->
-            append(normalizedSegments[index].fill.toString().repeat(segmentWidths[index]))
-        }
-    }.padEnd(width, '-')
-    val details = normalizedSegments.joinToString(" ") { "${it.fill}=${it.label}${it.durationMs}ms" }
-    return "[$bar] total=${totalMs}ms $details"
 }
 
 private data class FrameProbeSnapshot(

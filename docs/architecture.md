@@ -423,9 +423,9 @@ It is appropriate for:
 Current implementation constraints:
 
 - `stream_session` already supports the `start/status/stop` lifecycle
-- `surface_control_frame_source` has entered the experimental implementation stage and now prefers reflection-based capture through a persistent mirror session
+- `surface_control_frame_source` is the preferred high-performance stream source and now prefers reflection-based capture through a persistent mirror session
 - when `surface_control_frame_source` hangs or times out, it must trip fast and degrade cleanly so `stream_mode` itself is not stalled
-- `snapshot_bridge_stream_source` still provides a functional bridge for `stream_mode`, keeping session control, analysis routing, and fallback behavior available while the experimental high-performance source is refined
+- `snapshot_bridge_stream_source` still provides a functional bridge for `stream_mode`, keeping session control, analysis routing, and fallback behavior available as the low-priority compatibility path
 - the primary `stream_mode` path must keep frames in memory and must not depend on PNG persistence, `adb pull`, or disk round-trips
 - continuous analysis should consume raw pixel buffers such as `rgba_8888` before considering any `Bitmap` or file-based fallback path
 

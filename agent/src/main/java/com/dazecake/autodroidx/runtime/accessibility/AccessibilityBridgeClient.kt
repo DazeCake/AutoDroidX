@@ -33,6 +33,14 @@ open class AccessibilityBridgeClient(
 
     open fun dumpUi(): JsonObject = request("dump_ui")["payload"]?.jsonObject ?: JsonObject(emptyMap())
 
+    open fun inputTap(x: Int, y: Int): JsonObject = request(
+        command = "input_tap",
+        payload = buildJsonObject {
+            put("x", x)
+            put("y", y)
+        }
+    )["payload"]?.jsonObject ?: JsonObject(emptyMap())
+
     open fun tapUiText(text: String, index: Int): JsonObject = request(
         command = "tap_ui_text",
         payload = buildJsonObject {

@@ -346,17 +346,16 @@ object CommandResultFormatter {
             appendLine("  点击 provider: ${response.clickProvider.orEmpty()}")
             appendLine()
             appendLine("核心结论:")
-            appendLine("  agent 平均观察耗时: ${response.averageAgentObservationLatencyMs}ms")
-            appendLine("  agent 平均动作耗时: ${response.averageAgentActionLatencyMs}ms")
+            appendLine("  agent 平均观察耗时: ${response.averageObservationLatencyMs}ms")
+            appendLine("  agent 平均派发耗时: ${response.averageDispatchLatencyMs}ms")
             appendLine("  应用平均总延迟: ${response.averageEndToEndLatencyMs}ms")
             appendLine("  最小/最大应用总延迟: ${response.minEndToEndLatencyMs}ms / ${response.maxEndToEndLatencyMs}ms")
             appendLine()
             appendLine("时延拆解:")
-            appendLine("  平均找色延迟: ${response.averageFindColorLatencyMs}ms")
+            appendLine("  平均找色/观察延迟: ${response.averageFindColorLatencyMs}ms")
             appendLine("  平均帧等待延迟: ${response.averageFrameAcquireWaitMs}ms")
             appendLine("  平均帧分析延迟: ${response.averageFrameAnalysisMs}ms")
-            appendLine("  平均点击派发延迟: ${response.averageClickDispatchLatencyMs}ms")
-            appendLine("  平均点击完成延迟: ${response.averageClickCompletionLatencyMs}ms")
+            appendLine("  平均派发后完成延迟: ${response.averageCompletionLatencyMs}ms")
             appendLine("  页面平均 UI fps: ${if (response.averageUiRenderFps >= 0) response.averageUiRenderFps else "不可用"}")
             appendLine("  页面最高 UI fps: ${if (response.maxUiRenderFps >= 0) response.maxUiRenderFps else "不可用"}")
             appendLine("  目标出现时平均 UI fps: ${if (response.averageVisibleUiFps >= 0) response.averageVisibleUiFps else "不可用"}")
@@ -370,7 +369,8 @@ object CommandResultFormatter {
             appendLine()
             appendLine("口径说明:")
             appendLine("  agent 平均观察耗时 = 目标颜色出现 -> runner 检测到目标")
-            appendLine("  agent 平均动作耗时 = 目标颜色出现 -> runner 发出点击命令")
+            appendLine("  agent 平均派发耗时 = runner 检测到目标 -> runner 发出点击命令")
+            appendLine("  平均派发后完成延迟 = runner 发出点击命令 -> 应用确认点击完成")
             appendLine("  应用平均总延迟 = 目标颜色出现 -> 应用确认点击完成")
             appendLine("  平均帧等待延迟 = 找色阶段等待下一帧到达的时间")
             appendLine()
@@ -378,81 +378,11 @@ object CommandResultFormatter {
             appendLine("分轮结果:")
             response.roundsResult.forEach { round ->
                 appendLine(
-                    "  ${if (response.success) "✅" else "•"} 第 ${round.roundIndex} 轮 agentObserve=${round.agentObservationLatencyMs}ms agentAction=${round.agentActionLatencyMs}ms total=${round.endToEndLatencyMs}ms find=${round.findColorLatencyMs}ms wait=${round.frameAcquireWaitMs}ms analyze=${round.frameAnalysisMs}ms roiFrame=${round.roiLastFrameIntervalMs}/${round.roiAverageFrameIntervalMs}ms dispatch=${round.clickDispatchLatencyMs}ms complete=${round.clickCompletionLatencyMs}ms uiFps=${round.targetVisibleUiFps}->${round.clickCompletedUiFps} point=(${round.matchedX},${round.matchedY}) ${round.matchedHex}"
+                    "  ${if (response.success) "✅" else "•"} 第 ${round.roundIndex} 轮 observe=${round.observationLatencyMs}ms dispatch=${round.dispatchLatencyMs}ms complete=${round.completionLatencyMs}ms total=${round.endToEndLatencyMs}ms find=${round.findColorLatencyMs}ms wait=${round.frameAcquireWaitMs}ms analyze=${round.frameAnalysisMs}ms roiFrame=${round.roiLastFrameIntervalMs}/${round.roiAverageFrameIntervalMs}ms uiFps=${round.targetVisibleUiFps}->${round.clickCompletedUiFps} point=(${round.matchedX},${round.matchedY}) ${round.matchedHex}"
                 )
-                appendLine("    应用侧: ${round.buildApplicationTimelineAscii()}")
-                appendLine("    Agent侧: ${round.buildAgentTimelineAscii()}")
             }
         }
     }
-}
-
-private fun BenchmarkColorReactionRoundResponse.buildApplicationTimelineAscii(width: Int = 36): String =
-    buildTimelineAscii(
-        totalMs = endToEndLatencyMs.coerceAtLeast(1L),
-        segments = listOf(
-            TimelineSegment('F', findColorLatencyMs, "找色"),
-            TimelineSegment('D', clickDispatchLatencyMs, "派发"),
-            TimelineSegment('C', clickCompletionLatencyMs, "完成"),
-        ),
-        width = width,
-    )
-
-private fun BenchmarkColorReactionRoundResponse.buildAgentTimelineAscii(width: Int = 36): String {
-    val waitMs = frameAcquireWaitMs.coerceAtLeast(0L)
-    val analyzeMs = frameAnalysisMs.coerceAtLeast(0L)
-    val observeOtherMs = (findColorLatencyMs - waitMs - analyzeMs).coerceAtLeast(0L)
-    return buildTimelineAscii(
-        totalMs = agentActionLatencyMs.coerceAtLeast(1L),
-        segments = listOf(
-            TimelineSegment('W', waitMs, "等帧"),
-            TimelineSegment('A', analyzeMs, "分析"),
-            TimelineSegment('O', observeOtherMs, "观察其他"),
-            TimelineSegment('D', clickDispatchLatencyMs, "派发"),
-        ),
-        width = width,
-    )
-}
-
-private data class TimelineSegment(
-    val fill: Char,
-    val durationMs: Long,
-    val label: String,
-)
-
-private fun buildTimelineAscii(
-    totalMs: Long,
-    segments: List<TimelineSegment>,
-    width: Int,
-): String {
-    if (segments.isEmpty()) {
-        return "[${"-".repeat(width)}] total=${totalMs}ms"
-    }
-    val positiveSegments = segments.map { it.copy(durationMs = it.durationMs.coerceAtLeast(0L)) }
-    val total = totalMs.coerceAtLeast(1L)
-    val provisionalWidths = positiveSegments.map { segment ->
-        if (segment.durationMs <= 0L) 0 else ((segment.durationMs.toDouble() / total.toDouble()) * width).toInt().coerceAtLeast(1)
-    }.toMutableList()
-    var used = provisionalWidths.sum()
-    while (used > width) {
-        val index = provisionalWidths.indices
-            .filter { provisionalWidths[it] > 0 }
-            .maxByOrNull { provisionalWidths[it] } ?: break
-        provisionalWidths[index] -= 1
-        used -= 1
-    }
-    while (used < width) {
-        val index = positiveSegments.indices.maxByOrNull { positiveSegments[it].durationMs } ?: break
-        provisionalWidths[index] += 1
-        used += 1
-    }
-    val bar = buildString {
-        positiveSegments.indices.forEach { index ->
-            append(positiveSegments[index].fill.toString().repeat(provisionalWidths[index]))
-        }
-    }.padEnd(width, '-')
-    val details = positiveSegments.joinToString(" ") { "${it.fill}=${it.label}${it.durationMs}ms" }
-    return "[$bar] total=${totalMs}ms $details"
 }
 
 private fun String.toSmokeScenarioLabel(): String = when (this) {

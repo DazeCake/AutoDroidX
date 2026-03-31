@@ -12,6 +12,8 @@ import kotlinx.serialization.Serializable
  * @property targetHex 目标色块颜色。
  * @property tolerance 找色容差。
  * @property observationMode 观察模式，支持 `auto`、`atomic`、`surface_mirror_atomic`、`native_snapshot`。
+ * @property atomicWaitStrategy atomic 单点等待策略，支持 `auto`、`roi`、`full_frame`。
+ * @property tapProvider 点击派发 provider，可选。
  */
 @Serializable
 data class BenchmarkColorReactionRequest(
@@ -27,4 +29,8 @@ data class BenchmarkColorReactionRequest(
     val tolerance: Int = 12,
     @SerialName("observationMode")
     val observationMode: String = "auto",
+    @SerialName("atomicWaitStrategy")
+    val atomicWaitStrategy: String = "auto",
+    @SerialName("tapProvider")
+    val tapProvider: String? = null,
 )

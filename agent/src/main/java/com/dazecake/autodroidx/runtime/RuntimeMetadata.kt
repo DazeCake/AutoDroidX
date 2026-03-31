@@ -55,7 +55,7 @@ data class RuntimeMetadata(
                     "vision_api",
                     "frame_source_runtime",
                     "frame_source_pipeline",
-                    "surface_control_frame_source_experimental",
+                    "surface_control_frame_source",
                     "accessibility_runtime",
                     "root_runtime",
                     "shell_runtime",

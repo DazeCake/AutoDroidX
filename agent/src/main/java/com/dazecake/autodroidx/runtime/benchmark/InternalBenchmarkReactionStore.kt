@@ -41,6 +41,15 @@ internal data class InternalBenchmarkReactionSnapshot(
     val lastCompletedVisibleUiFps: Int,
     val lastCompletedClickedUiFps: Int,
     val lastLatencyMs: Long,
+    val activityDownCount: Int = 0,
+    val activityUpCount: Int = 0,
+    val blockDownCount: Int = 0,
+    val blockUpCount: Int = 0,
+    val blockClickCount: Int = 0,
+    val acceptedClickCount: Int = 0,
+    val rejectedClickCount: Int = 0,
+    val lastTapAccepted: Boolean = false,
+    val lastTapReason: String = "none",
 )
 
 internal object InternalBenchmarkReactionStore {

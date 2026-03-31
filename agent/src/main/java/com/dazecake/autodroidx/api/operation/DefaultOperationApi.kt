@@ -27,8 +27,8 @@ import com.dazecake.autodroidx.runtime.shell.ShellInputRuntime
  * [OperationApi] 默认实现。
  *
  * 这里不直接执行业务逻辑，而是组装一组按优先级排列的 handler：
+ * - `root` 负责高性能高权限输入
  * - `accessibility` 负责语义节点操作
- * - `root` 负责高权限输入
  * - `shell` 负责最终回退
  */
 class DefaultOperationApi(
@@ -39,8 +39,8 @@ class DefaultOperationApi(
 ) : OperationApi {
     private val registry = OperationApiRegistry(
         handlers = listOf(
-            AccessibilityOperationApiHandler(accessibilityRuntime),
             RootOperationApiHandler(rootRuntime),
+            AccessibilityOperationApiHandler(accessibilityRuntime),
             ShellOperationApiHandler(
                 shellInputRuntime = shellInputRuntime,
                 shellAppRuntime = shellAppRuntime,

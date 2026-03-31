@@ -14,7 +14,6 @@ import com.dazecake.autodroidx.runtime.root.RootRuntime
 import com.dazecake.autodroidx.runtime.shell.ShellCommandExecutor
 import com.dazecake.autodroidx.utils.Log
 import java.nio.ByteBuffer
-import java.util.concurrent.locks.LockSupport
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -45,11 +44,15 @@ class SurfaceControlMirrorAtomicVisionRuntime(
         jni = jni,
         frameSourceType = "${FRAME_SOURCE_TYPE}_roi",
         sessionFactory = ::createSurfaceAtomicMirrorSession,
+        displayInfoProvider = ::currentDisplayInfo,
     )
     private val sequence = AtomicLong(0L)
 
     @Volatile
     private var runtimeDisableReason: String? = null
+
+    @Volatile
+    private var cachedDisplayInfo: CachedSurfaceAtomicDisplayInfo? = null
 
     @Volatile
     private var captureThread: HandlerThread? = null
@@ -62,32 +65,43 @@ class SurfaceControlMirrorAtomicVisionRuntime(
             return false
         }
         val probe = probe()
-        if (!probe.supportsReflectionCapture()) {
-            return false
-        }
-        return ensureSessionReady()
+        return probe.supportsReflectionCapture()
     }
 
+    private fun currentDisplayInfo(): SurfaceAtomicDisplayInfoSnapshot =
+        cachedDisplayInfo
+            ?.takeIf { !it.isExpired() }
+            ?.snapshot
+            ?: loadSurfaceAtomicDisplayInfo().also { snapshot ->
+                cachedDisplayInfo = CachedSurfaceAtomicDisplayInfo(
+                    snapshot = snapshot,
+                    checkedAtElapsedMs = SystemClock.elapsedRealtime(),
+                )
+            }
+
     override fun samplePixel(x: Int, y: Int): AtomicPixelSampleResult? {
-        if (!ensureSessionReady()) {
+        if (!ensureCaptureAvailable()) {
             return null
         }
-        roiSessionController.acquirePointFrame(
-            x = x,
-            y = y,
-            radiusPx = PIXEL_ROI_RADIUS_PX,
-            timeoutMs = ROI_FRAME_WAIT_TIMEOUT_MS,
-        )?.let { roi ->
-            return AtomicPixelSampleResult(
-                providerName = PROVIDER_NAME,
-                frameSourceType = roi.frameSourceType,
-                format = roi.format,
-                bytes = roi.bytes,
-                sequence = roi.sequence,
-                x = roi.x,
-                y = roi.y,
-                color = roi.color,
-            )
+        if (!ensureSessionReady()) {
+            roiSessionController.acquirePointFrame(
+                x = x,
+                y = y,
+                radiusPx = PIXEL_ROI_RADIUS_PX,
+                timeoutMs = ROI_FRAME_WAIT_TIMEOUT_MS,
+            )?.let { roi ->
+                return AtomicPixelSampleResult(
+                    providerName = PROVIDER_NAME,
+                    frameSourceType = roi.frameSourceType,
+                    format = roi.format,
+                    bytes = roi.bytes,
+                    sequence = roi.sequence,
+                    x = roi.x,
+                    y = roi.y,
+                    color = roi.color,
+                )
+            }
+            return null
         }
         val frame = latestFrameRef.get() ?: return null
         val clampedX = x.coerceIn(0, frame.pixelBuffer.width - 1)
@@ -152,34 +166,68 @@ class SurfaceControlMirrorAtomicVisionRuntime(
         y: Int,
         timeoutMs: Long,
         pollMs: Long,
+        strategy: String?,
     ): AtomicWaitPixelResult? {
-        if (!ensureSessionReady()) {
+        if (!ensureCaptureAvailable()) {
             return null
         }
-        roiSessionController.waitPointColor(
-            x = x,
-            y = y,
-            target = target,
-            tolerance = tolerance,
-            timeoutMs = timeoutMs,
-            radiusPx = WAIT_PIXEL_ROI_RADIUS_PX,
-        )?.let { roi ->
+        if (strategy == "roi") {
+            roiSessionController.waitPointColor(
+                x = x,
+                y = y,
+                target = target,
+                tolerance = tolerance,
+                timeoutMs = timeoutMs,
+                radiusPx = WAIT_PIXEL_ROI_RADIUS_PX,
+            )?.let { roi ->
+                return AtomicWaitPixelResult(
+                    providerName = PROVIDER_NAME,
+                    frameSourceType = roi.frameSourceType,
+                    format = roi.format,
+                    bytes = roi.bytes,
+                    sequence = roi.sequence,
+                    frameAcquireWaitMs = roi.frameAcquireWaitMs,
+                    frameAnalysisMs = roi.frameAnalysisMs,
+                    matchedFrameElapsedMs = roi.matchedFrameElapsedMs,
+                    matchedFrameListenerElapsedMs = roi.matchedFrameListenerElapsedMs,
+                    matchedFrameSampledElapsedMs = roi.matchedFrameSampledElapsedMs,
+                    resultReturnedElapsedMs = roi.resultReturnedElapsedMs,
+                    roiPreWaitMs = roi.roiPreWaitMs,
+                    roiSessionBuildMs = roi.roiSessionBuildMs,
+                    roiSessionReused = roi.roiSessionReused,
+                    roiLastFrameIntervalMs = roi.roiLastFrameIntervalMs,
+                    roiAverageFrameIntervalMs = roi.roiAverageFrameIntervalMs,
+                    matched = roi.matched,
+                    x = roi.x,
+                    y = roi.y,
+                    color = roi.color,
+                )
+            }
             return AtomicWaitPixelResult(
                 providerName = PROVIDER_NAME,
-                frameSourceType = roi.frameSourceType,
-                format = roi.format,
-                bytes = roi.bytes,
-                sequence = roi.sequence,
-                frameAcquireWaitMs = roi.frameAcquireWaitMs,
-                frameAnalysisMs = roi.frameAnalysisMs,
-                matchedFrameElapsedMs = roi.matchedFrameElapsedMs,
-                roiLastFrameIntervalMs = roi.roiLastFrameIntervalMs,
-                roiAverageFrameIntervalMs = roi.roiAverageFrameIntervalMs,
-                matched = roi.matched,
-                x = roi.x,
-                y = roi.y,
-                color = roi.color,
+                frameSourceType = "${FRAME_SOURCE_TYPE}_roi",
+                format = "rgba_8888",
+                bytes = -1,
+                sequence = -1L,
+                frameAcquireWaitMs = timeoutMs,
+                frameAnalysisMs = 0L,
+                matchedFrameElapsedMs = -1L,
+                matchedFrameListenerElapsedMs = -1L,
+                matchedFrameSampledElapsedMs = -1L,
+                resultReturnedElapsedMs = -1L,
+                roiPreWaitMs = -1L,
+                roiSessionBuildMs = -1L,
+                roiSessionReused = false,
+                roiLastFrameIntervalMs = roiSessionController.lastFrameIntervalMs(),
+                roiAverageFrameIntervalMs = roiSessionController.averageFrameIntervalMsSnapshot(),
+                matched = false,
+                x = null,
+                y = null,
+                color = null,
             )
+        }
+        if (!ensureSessionReady()) {
+            return null
         }
         val startedAtMs = SystemClock.elapsedRealtime()
         val deadline = startedAtMs + timeoutMs
@@ -200,13 +248,19 @@ class SurfaceControlMirrorAtomicVisionRuntime(
                     stats.recordWait(waitMs)
                     return AtomicWaitPixelResult(
                         providerName = PROVIDER_NAME,
-                        frameSourceType = FRAME_SOURCE_TYPE,
+                        frameSourceType = if (strategy == "full_frame") "${FRAME_SOURCE_TYPE}_full_frame" else FRAME_SOURCE_TYPE,
                         format = frame.pixelBuffer.layout,
                         bytes = frame.pixelBuffer.byteCount,
                         sequence = frame.sequence,
                         frameAcquireWaitMs = waitMs,
                         frameAnalysisMs = totalAnalysisMs,
                         matchedFrameElapsedMs = frame.capturedAtElapsedMs,
+                        matchedFrameListenerElapsedMs = -1L,
+                        matchedFrameSampledElapsedMs = -1L,
+                        resultReturnedElapsedMs = SystemClock.elapsedRealtime(),
+                        roiPreWaitMs = -1L,
+                        roiSessionBuildMs = -1L,
+                        roiSessionReused = false,
                         roiLastFrameIntervalMs = stats.lastFrameIntervalMs,
                         roiAverageFrameIntervalMs = stats.averageFrameIntervalMs(),
                         matched = true,
@@ -227,13 +281,19 @@ class SurfaceControlMirrorAtomicVisionRuntime(
         stats.recordWait(waitMs)
         return AtomicWaitPixelResult(
             providerName = PROVIDER_NAME,
-            frameSourceType = FRAME_SOURCE_TYPE,
+            frameSourceType = if (strategy == "full_frame") "${FRAME_SOURCE_TYPE}_full_frame" else FRAME_SOURCE_TYPE,
             format = lastFrame.pixelBuffer.layout,
             bytes = lastFrame.pixelBuffer.byteCount,
             sequence = lastFrame.sequence,
             frameAcquireWaitMs = waitMs,
             frameAnalysisMs = totalAnalysisMs,
             matchedFrameElapsedMs = -1L,
+            matchedFrameListenerElapsedMs = -1L,
+            matchedFrameSampledElapsedMs = -1L,
+            resultReturnedElapsedMs = SystemClock.elapsedRealtime(),
+            roiPreWaitMs = -1L,
+            roiSessionBuildMs = -1L,
+            roiSessionReused = false,
             roiLastFrameIntervalMs = stats.lastFrameIntervalMs,
             roiAverageFrameIntervalMs = stats.averageFrameIntervalMs(),
             matched = false,
@@ -244,7 +304,7 @@ class SurfaceControlMirrorAtomicVisionRuntime(
     }
 
     override fun stateSnapshot(): RootVideoBridgeStateSnapshot? =
-        if (!ensureSessionReady()) {
+        if (!ensureCaptureAvailable()) {
             null
         } else {
             RootVideoBridgeStateSnapshot(
@@ -270,6 +330,62 @@ class SurfaceControlMirrorAtomicVisionRuntime(
             )
         }
 
+    override fun measureFullFrameAcquireMs(): Long? {
+        if (!ensureCaptureAvailable()) {
+            return null
+        }
+        return runCatching {
+            allowHiddenApisForSurfaceAtomic()
+            val measurementLock = Object()
+            var measuredNativeMs: Long? = null
+            val session = createSurfaceAtomicMirrorSession(
+                onImageAvailableListener = { reader ->
+                    var latest: Image? = null
+                    try {
+                        while (true) {
+                            val image = reader.acquireLatestImage() ?: break
+                            latest?.close()
+                            latest = image
+                        }
+                        val acquired = latest ?: return@createSurfaceAtomicMirrorSession
+                        acquired.toSurfaceAtomicPixelBuffer(
+                            width = acquired.width,
+                            height = acquired.height,
+                            bufferPool = directBufferPool,
+                        )
+                        synchronized(measurementLock) {
+                            measuredNativeMs = SurfaceAtomicCopyMetricsHolder.lastCopyDurationMs
+                                .takeIf { it >= 0L }
+                            measurementLock.notifyAll()
+                        }
+                    } finally {
+                        latest?.close()
+                    }
+                }
+            )
+            try {
+                val deadline = SystemClock.elapsedRealtime() + ROI_FRAME_WAIT_TIMEOUT_MS
+                synchronized(measurementLock) {
+                    while (measuredNativeMs == null && SystemClock.elapsedRealtime() <= deadline) {
+                        val remainingMs = (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+                        measurementLock.wait(remainingMs)
+                    }
+                }
+            } finally {
+                session.close()
+            }
+            measuredNativeMs
+        }.getOrNull()
+    }
+
+    private fun ensureCaptureAvailable(): Boolean {
+        if (runtimeDisableReason != null) {
+            return false
+        }
+        val probe = probe()
+        return probe.supportsReflectionCapture()
+    }
+
     private fun ensureSessionReady(): Boolean {
         if (runtimeDisableReason != null) {
             return false
@@ -283,13 +399,8 @@ class SurfaceControlMirrorAtomicVisionRuntime(
             }
             return runCatching {
                 allowHiddenApisForSurfaceAtomic()
-                val session = createSurfaceAtomicMirrorSession()
-        val thread = HandlerThread("adx-surface-mirror-atomic-capture").apply { start() }
-                val handler = Handler(thread.looper)
-                session.imageReader.setOnImageAvailableListener({ reader ->
-                    processLatestImage(reader)
-                }, handler)
-                captureThread = thread
+                val session = createSurfaceAtomicMirrorSession(onImageAvailableListener = ::processLatestImage)
+                captureThread = session.listenerThread
                 mirrorSession = session
                 true
             }.getOrElse { error ->
@@ -357,7 +468,11 @@ class SurfaceControlMirrorAtomicVisionRuntime(
         rootAvailable = rootRuntime.state().enabled,
     )
 
-    private fun createSurfaceAtomicMirrorSession(sourceCrop: Rect? = null): SurfaceAtomicMirrorSession {
+    private fun createSurfaceAtomicMirrorSession(
+        sourceCrop: Rect? = null,
+        onImageAvailableListener: ((ImageReader) -> Unit)? = null,
+        pointSample: SurfaceAtomicPointSampleConfig? = null,
+    ): SurfaceAtomicMirrorSession {
         val displayInfo = loadSurfaceAtomicDisplayInfo()
         val normalizedCrop = sourceCrop?.let {
             Rect(
@@ -369,6 +484,9 @@ class SurfaceControlMirrorAtomicVisionRuntime(
         } ?: Rect(0, 0, displayInfo.width, displayInfo.height)
         val outputWidth = normalizedCrop.width().coerceAtLeast(1)
         val outputHeight = normalizedCrop.height().coerceAtLeast(1)
+        val listenerThread = HandlerThread(
+            if (sourceCrop == null) "adx-surface-mirror-atomic-image" else "adx-surface-mirror-atomic-roi-image"
+        ).apply { start() }
         val imageReader = ImageReader.newInstance(
             outputWidth,
             outputHeight,
@@ -428,6 +546,9 @@ class SurfaceControlMirrorAtomicVisionRuntime(
             width = outputWidth,
             height = outputHeight,
             frameBufferPool = directBufferPool,
+            listenerThread = listenerThread,
+            onImageAvailableListener = onImageAvailableListener,
+            pointSample = pointSample,
         )
     }
 
@@ -435,8 +556,8 @@ class SurfaceControlMirrorAtomicVisionRuntime(
         const val PROVIDER_NAME: String = "surface_control_mirror_atomic"
         const val FRAME_SOURCE_TYPE: String = "surface_control_mirror_atomic"
         const val ROI_FRAME_WAIT_TIMEOUT_MS: Long = 500L
-        const val PIXEL_ROI_RADIUS_PX: Int = 16
-        const val WAIT_PIXEL_ROI_RADIUS_PX: Int = 16
+        const val PIXEL_ROI_RADIUS_PX: Int = 4
+        const val WAIT_PIXEL_ROI_RADIUS_PX: Int = 4
     }
 }
 
@@ -444,6 +565,11 @@ private data class SurfaceAtomicFrame(
     val sequence: Long,
     val capturedAtElapsedMs: Long,
     val pixelBuffer: SurfaceAtomicPixelBuffer,
+)
+
+private data class SurfaceAtomicPointSampleConfig(
+    val localX: Int,
+    val localY: Int,
 )
 
 private data class SurfaceAtomicPixelBuffer(
@@ -608,6 +734,10 @@ private data class SurfaceAtomicPointFrameSample(
     val bytes: Int,
     val format: String,
     val frameSourceType: String,
+    val acquiredAtElapsedMs: Long,
+    val listenerReceivedAtElapsedMs: Long,
+    val sampledAtElapsedMs: Long,
+    val publishedAtElapsedMs: Long,
 )
 
 private data class SurfaceAtomicWaitPointColorResult(
@@ -622,6 +752,12 @@ private data class SurfaceAtomicWaitPointColorResult(
     val frameAcquireWaitMs: Long,
     val frameAnalysisMs: Long,
     val matchedFrameElapsedMs: Long,
+    val matchedFrameListenerElapsedMs: Long,
+    val matchedFrameSampledElapsedMs: Long,
+    val resultReturnedElapsedMs: Long,
+    val roiPreWaitMs: Long,
+    val roiSessionBuildMs: Long,
+    val roiSessionReused: Boolean,
     val roiLastFrameIntervalMs: Long,
     val roiAverageFrameIntervalMs: Long,
 )
@@ -631,6 +767,7 @@ private class SurfaceAtomicRoiSessionController(
     private val jni: JNI,
     private val frameSourceType: String,
     private val sessionFactory: (Rect?) -> SurfaceAtomicMirrorSession,
+    private val displayInfoProvider: () -> SurfaceAtomicDisplayInfoSnapshot,
 ) {
     private var config: SurfaceAtomicRoiSessionConfig? = null
     private var session: SurfaceAtomicMirrorSession? = null
@@ -639,25 +776,26 @@ private class SurfaceAtomicRoiSessionController(
     private var lastFrameIntervalMs: Long = -1L
     private var totalFrameIntervalMs: Long = 0L
     private var frameIntervalCount: Long = 0L
+    private var lastSessionBuildMs: Long = -1L
+    private var lastSessionReused: Boolean = false
 
     @Synchronized
     fun acquirePointFrame(x: Int, y: Int, radiusPx: Int, timeoutMs: Long): SurfaceAtomicPointFrameSample? {
         val configured = ensureSession(x, y, radiusPx) ?: return null
-        val acquired = session?.acquireNextPixelBuffer(timeoutMs) ?: return null
+        val acquired = session?.acquireNextPointFrame(timeoutMs) ?: return null
         recordFrameArrival(acquired.acquiredAtElapsedMs)
-        sequence += 1L
-        val pixelBuffer = acquired.pixelBuffer
-        val localX = (x - configured.crop.left).coerceIn(0, pixelBuffer.width - 1)
-        val localY = (y - configured.crop.top).coerceIn(0, pixelBuffer.height - 1)
-        val color = pixelBuffer.sampleColor(localX, localY, jni)
         return SurfaceAtomicPointFrameSample(
-            sequence = sequence,
-            x = localX + configured.crop.left,
-            y = localY + configured.crop.top,
-            color = color,
-            bytes = pixelBuffer.byteCount,
-            format = pixelBuffer.layout,
+            sequence = acquired.sequence,
+            x = acquired.x + configured.crop.left,
+            y = acquired.y + configured.crop.top,
+            color = acquired.color,
+            bytes = acquired.bytes,
+            format = acquired.format,
             frameSourceType = frameSourceType,
+            acquiredAtElapsedMs = acquired.acquiredAtElapsedMs,
+            listenerReceivedAtElapsedMs = acquired.listenerReceivedAtElapsedMs,
+            sampledAtElapsedMs = acquired.sampledAtElapsedMs,
+            publishedAtElapsedMs = acquired.publishedAtElapsedMs,
         )
     }
 
@@ -670,36 +808,35 @@ private class SurfaceAtomicRoiSessionController(
         timeoutMs: Long,
         radiusPx: Int,
     ): SurfaceAtomicWaitPointColorResult? {
+        val callStartedAtMs = SystemClock.elapsedRealtime()
         val configured = ensureSession(x, y, radiusPx) ?: return null
         val startedAtMs = SystemClock.elapsedRealtime()
-        var totalAnalysisMs = 0L
         while (SystemClock.elapsedRealtime() - startedAtMs <= timeoutMs) {
             val remainingMs = (timeoutMs - (SystemClock.elapsedRealtime() - startedAtMs)).coerceAtLeast(1L)
-            val acquired = session?.acquireNextPixelBuffer(remainingMs) ?: break
+            val acquired = session?.acquireNextPointFrame(remainingMs) ?: break
             recordFrameArrival(acquired.acquiredAtElapsedMs)
-            sequence += 1L
-            val pixelBuffer = acquired.pixelBuffer
-            val localX = (x - configured.crop.left).coerceIn(0, pixelBuffer.width - 1)
-            val localY = (y - configured.crop.top).coerceIn(0, pixelBuffer.height - 1)
-            val analysisStartedAtMs = SystemClock.elapsedRealtime()
-            val color = pixelBuffer.sampleColor(localX, localY, jni)
-            totalAnalysisMs += (SystemClock.elapsedRealtime() - analysisStartedAtMs).coerceAtLeast(0L)
-            if (colorCloseEnough(color, target, tolerance)) {
+            if (colorCloseEnough(acquired.color, target, tolerance)) {
                 val durationMs = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0L)
-                val waitMs = (durationMs - totalAnalysisMs).coerceAtLeast(0L)
+                val waitMs = durationMs.coerceAtLeast(0L)
                 stats.recordWait(waitMs)
                 return SurfaceAtomicWaitPointColorResult(
-                    sequence = sequence,
+                    sequence = acquired.sequence,
                     matched = true,
-                    x = localX + configured.crop.left,
-                    y = localY + configured.crop.top,
-                    color = color,
-                    bytes = pixelBuffer.byteCount,
-                    format = pixelBuffer.layout,
+                    x = acquired.x + configured.crop.left,
+                    y = acquired.y + configured.crop.top,
+                    color = acquired.color,
+                    bytes = acquired.bytes,
+                    format = acquired.format,
                     frameSourceType = frameSourceType,
                     frameAcquireWaitMs = waitMs,
-                    frameAnalysisMs = totalAnalysisMs,
+                    frameAnalysisMs = 0L,
                     matchedFrameElapsedMs = acquired.acquiredAtElapsedMs,
+                    matchedFrameListenerElapsedMs = acquired.listenerReceivedAtElapsedMs,
+                    matchedFrameSampledElapsedMs = acquired.sampledAtElapsedMs,
+                    resultReturnedElapsedMs = SystemClock.elapsedRealtime(),
+                    roiPreWaitMs = (startedAtMs - callStartedAtMs).coerceAtLeast(0L),
+                    roiSessionBuildMs = lastSessionBuildMs,
+                    roiSessionReused = lastSessionReused,
                     roiLastFrameIntervalMs = lastFrameIntervalMs,
                     roiAverageFrameIntervalMs = averageFrameIntervalMs(),
                 )
@@ -716,7 +853,7 @@ private class SurfaceAtomicRoiSessionController(
     }
 
     private fun ensureSession(x: Int, y: Int, radiusPx: Int): SurfaceAtomicRoiSessionConfig? {
-        val displayInfo = loadSurfaceAtomicDisplayInfo()
+        val displayInfo = displayInfoProvider()
         val crop = Rect(
             (x - radiusPx).coerceIn(0, displayInfo.width - 1),
             (y - radiusPx).coerceIn(0, displayInfo.height - 1),
@@ -730,13 +867,27 @@ private class SurfaceAtomicRoiSessionController(
             crop = crop,
         )
         if (config == nextConfig && session != null) {
+            lastSessionBuildMs = 0L
+            lastSessionReused = true
             return nextConfig
         }
+        val rebuildStartedAtMs = SystemClock.elapsedRealtime()
         runCatching { session?.close() }
+        val localX = (x - crop.left).coerceIn(0, crop.width().coerceAtLeast(1) - 1)
+        val localY = (y - crop.top).coerceIn(0, crop.height().coerceAtLeast(1) - 1)
         session = runCatching {
-            sessionFactory(crop)
+            sessionFactory(crop).also { created ->
+                created.updatePointSampleConfig(
+                    SurfaceAtomicPointSampleConfig(
+                        localX = localX,
+                        localY = localY,
+                    )
+                )
+            }
         }.getOrNull()
         config = session?.let { nextConfig }
+        lastSessionBuildMs = (SystemClock.elapsedRealtime() - rebuildStartedAtMs).coerceAtLeast(0L)
+        lastSessionReused = false
         previousFrameAtMs = -1L
         lastFrameIntervalMs = -1L
         totalFrameIntervalMs = 0L
@@ -755,6 +906,12 @@ private class SurfaceAtomicRoiSessionController(
 
     private fun averageFrameIntervalMs(): Long =
         if (frameIntervalCount <= 0L) -1L else totalFrameIntervalMs / frameIntervalCount
+
+    @Synchronized
+    fun lastFrameIntervalMs(): Long = lastFrameIntervalMs
+
+    @Synchronized
+    fun averageFrameIntervalMsSnapshot(): Long = averageFrameIntervalMs()
 }
 
 private data class SurfaceAtomicDisplayInfoSnapshot(
@@ -764,6 +921,18 @@ private data class SurfaceAtomicDisplayInfoSnapshot(
     val layerStack: Int,
 )
 
+private data class CachedSurfaceAtomicDisplayInfo(
+    val snapshot: SurfaceAtomicDisplayInfoSnapshot,
+    val checkedAtElapsedMs: Long,
+) {
+    fun isExpired(nowMs: Long = SystemClock.elapsedRealtime()): Boolean =
+        nowMs - checkedAtElapsedMs > DISPLAY_INFO_CACHE_TTL_MS
+
+    private companion object {
+        const val DISPLAY_INFO_CACHE_TTL_MS: Long = 60_000L
+    }
+}
+
 private class SurfaceAtomicMirrorSession(
     val imageReader: ImageReader,
     private val displayToken: Any,
@@ -771,14 +940,88 @@ private class SurfaceAtomicMirrorSession(
     private val width: Int,
     private val height: Int,
     private val frameBufferPool: SurfaceAtomicDirectBufferPool,
+    val listenerThread: HandlerThread,
+    private val onImageAvailableListener: ((ImageReader) -> Unit)?,
+    pointSample: SurfaceAtomicPointSampleConfig?,
 ) : AutoCloseable {
+    private val frameLock = Object()
+    private var latestFrame: SessionFrameHolder? = null
+    private var latestPointFrame: SessionPointFrameHolder? = null
+    private var lastConsumedSequence: Long = -1L
+    private var lastConsumedPointSequence: Long = -1L
+    @Volatile
+    private var pointSampleConfig: SurfaceAtomicPointSampleConfig? = pointSample
+
+    init {
+        val handler = Handler(listenerThread.looper)
+        imageReader.setOnImageAvailableListener(
+            { reader ->
+                onImageAvailableListener?.invoke(reader) ?: processAvailableImage(reader)
+            },
+            handler,
+        )
+    }
+
     fun acquireNextPixelBuffer(timeoutMs: Long): SurfaceAtomicAcquiredFrame? {
-        val waitDeadlineMs = SystemClock.elapsedRealtime() + timeoutMs
-        while (SystemClock.elapsedRealtime() <= waitDeadlineMs) {
-            val image = imageReader.acquireLatestImage()
-            if (image != null) {
-                val acquiredAtElapsedMs = SystemClock.elapsedRealtime()
-                return SurfaceAtomicAcquiredFrame(
+        val deadlineMs = SystemClock.elapsedRealtime() + timeoutMs
+        synchronized(frameLock) {
+            while (SystemClock.elapsedRealtime() <= deadlineMs) {
+                val current = latestFrame
+                if (current != null && current.sequence > lastConsumedSequence) {
+                    lastConsumedSequence = current.sequence
+                    return current.frame
+                }
+                val remainingMs = (deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+                frameLock.wait(remainingMs)
+            }
+        }
+        return null
+    }
+
+    fun updatePointSampleConfig(config: SurfaceAtomicPointSampleConfig) {
+        pointSampleConfig = config
+    }
+
+    fun acquireNextPointFrame(timeoutMs: Long): SurfaceAtomicPointFrameSample? {
+        val deadlineMs = SystemClock.elapsedRealtime() + timeoutMs
+        synchronized(frameLock) {
+            while (SystemClock.elapsedRealtime() <= deadlineMs) {
+                val current = latestPointFrame
+                if (current != null && current.sequence > lastConsumedPointSequence) {
+                    lastConsumedPointSequence = current.sequence
+                    return current.frame
+                }
+                val remainingMs = (deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+                frameLock.wait(remainingMs)
+            }
+        }
+        return null
+    }
+
+    private fun processAvailableImage(reader: ImageReader) {
+        val listenerReceivedAtElapsedMs = SystemClock.elapsedRealtime()
+        var latestImage: Image? = null
+        try {
+            while (true) {
+                val image = reader.acquireLatestImage() ?: break
+                latestImage?.close()
+                latestImage = image
+            }
+            val image = latestImage ?: return
+            val acquiredAtElapsedMs = SystemClock.elapsedRealtime()
+            val pointSample = pointSampleConfig
+            val pointFrame = pointSample?.let {
+                image.toSurfaceAtomicPointFrameSample(
+                    sampleX = it.localX,
+                    sampleY = it.localY,
+                    sequence = (latestPointFrame?.sequence ?: 0L) + 1L,
+                    frameSourceType = "${SurfaceControlMirrorAtomicVisionRuntime.FRAME_SOURCE_TYPE}_roi",
+                    acquiredAtElapsedMs = acquiredAtElapsedMs,
+                    listenerReceivedAtElapsedMs = listenerReceivedAtElapsedMs,
+                )
+            }
+            val frame = if (pointSample == null) {
+                SurfaceAtomicAcquiredFrame(
                     pixelBuffer = image.toSurfaceAtomicPixelBuffer(
                         width = width,
                         height = height,
@@ -786,25 +1029,50 @@ private class SurfaceAtomicMirrorSession(
                     ),
                     acquiredAtElapsedMs = acquiredAtElapsedMs,
                 )
+            } else {
+                null
             }
-            LockSupport.parkNanos(IMAGE_POLL_INTERVAL_NS)
+            synchronized(frameLock) {
+                frame?.let {
+                    latestFrame = SessionFrameHolder(
+                        sequence = (latestFrame?.sequence ?: 0L) + 1L,
+                        frame = it,
+                    )
+                }
+                pointFrame?.let {
+                    latestPointFrame = SessionPointFrameHolder(
+                        sequence = it.sequence,
+                        frame = it.copy(publishedAtElapsedMs = SystemClock.elapsedRealtime()),
+                    )
+                }
+                frameLock.notifyAll()
+            }
+        } finally {
+            latestImage?.close()
         }
-        return null
     }
 
     override fun close() {
+        runCatching { imageReader.setOnImageAvailableListener(null, null) }
         runCatching { destroyDisplay.invoke(null, displayToken) }
         imageReader.close()
-    }
-
-    private companion object {
-        const val IMAGE_POLL_INTERVAL_NS: Long = 1_000_000L
+        runCatching { listenerThread.quitSafely() }
     }
 }
 
 private data class SurfaceAtomicAcquiredFrame(
     val pixelBuffer: SurfaceAtomicPixelBuffer,
     val acquiredAtElapsedMs: Long,
+)
+
+private data class SessionFrameHolder(
+    val sequence: Long,
+    val frame: SurfaceAtomicAcquiredFrame,
+)
+
+private data class SessionPointFrameHolder(
+    val sequence: Long,
+    val frame: SurfaceAtomicPointFrameSample,
 )
 
 private fun allowHiddenApisForSurfaceAtomic() {
@@ -865,6 +1133,41 @@ private fun Image.toSurfaceAtomicPixelBuffer(
             (SystemClock.elapsedRealtime() - copyStartedAtMs).coerceAtLeast(0L)
         close()
     }
+}
+
+private fun Image.toSurfaceAtomicPointFrameSample(
+    sampleX: Int,
+    sampleY: Int,
+    sequence: Long,
+    frameSourceType: String,
+    acquiredAtElapsedMs: Long,
+    listenerReceivedAtElapsedMs: Long,
+): SurfaceAtomicPointFrameSample {
+    val plane = planes.firstOrNull() ?: error("Image has no planes")
+    val buffer = plane.buffer.duplicate().apply { position(0) }
+    val clampedX = sampleX.coerceIn(0, width.coerceAtLeast(1) - 1)
+    val clampedY = sampleY.coerceIn(0, height.coerceAtLeast(1) - 1)
+    val sampleStartedAtElapsedMs = SystemClock.elapsedRealtime()
+    val offset = clampedY * plane.rowStride + clampedX * plane.pixelStride
+    val color = RgbColor(
+        red = buffer.get(offset).toInt() and 0xFF,
+        green = buffer.get(offset + 1).toInt() and 0xFF,
+        blue = buffer.get(offset + 2).toInt() and 0xFF,
+    )
+    val sampledAtElapsedMs = SystemClock.elapsedRealtime()
+    return SurfaceAtomicPointFrameSample(
+        sequence = sequence,
+        x = clampedX,
+        y = clampedY,
+        color = color,
+        bytes = plane.buffer.remaining(),
+        format = "rgba_8888",
+        frameSourceType = frameSourceType,
+        acquiredAtElapsedMs = acquiredAtElapsedMs,
+        listenerReceivedAtElapsedMs = listenerReceivedAtElapsedMs,
+        sampledAtElapsedMs = sampledAtElapsedMs,
+        publishedAtElapsedMs = sampledAtElapsedMs,
+    )
 }
 
 private object SurfaceAtomicCopyMetricsHolder {

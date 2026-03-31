@@ -36,6 +36,12 @@ data class AtomicWaitPixelResult(
     val frameAcquireWaitMs: Long,
     val frameAnalysisMs: Long,
     val matchedFrameElapsedMs: Long,
+    val matchedFrameListenerElapsedMs: Long,
+    val matchedFrameSampledElapsedMs: Long,
+    val resultReturnedElapsedMs: Long,
+    val roiPreWaitMs: Long,
+    val roiSessionBuildMs: Long,
+    val roiSessionReused: Boolean,
     val roiLastFrameIntervalMs: Long,
     val roiAverageFrameIntervalMs: Long,
     val matched: Boolean,
@@ -48,6 +54,15 @@ interface AtomicVisionRuntime {
     fun isAvailable(): Boolean
     fun samplePixel(x: Int, y: Int): AtomicPixelSampleResult?
     fun findColor(target: RgbColor, tolerance: Int, x: Int?, y: Int?, x2: Int?, y2: Int?): AtomicColorMatchResult?
-    fun waitPixel(target: RgbColor, tolerance: Int, x: Int, y: Int, timeoutMs: Long, pollMs: Long = 4L): AtomicWaitPixelResult?
+    fun waitPixel(
+        target: RgbColor,
+        tolerance: Int,
+        x: Int,
+        y: Int,
+        timeoutMs: Long,
+        pollMs: Long = 4L,
+        strategy: String? = null,
+    ): AtomicWaitPixelResult?
     fun stateSnapshot(): RootVideoBridgeStateSnapshot? = null
+    fun measureFullFrameAcquireMs(): Long? = null
 }

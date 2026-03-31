@@ -19,6 +19,7 @@ import com.dazecake.autodroidx.server.protocol.StreamFrameMetadataResponse
 import com.dazecake.autodroidx.server.protocol.UiNodeActionResponse
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -234,17 +235,17 @@ object ResultFrameParser {
             streamIntervalMs = payload.requireInt("streamIntervalMs"),
             targetHex = payload.requireString("targetHex"),
             tolerance = payload.requireInt("tolerance"),
+            atomicWaitStrategy = payload.requireString("atomicWaitStrategy"),
             totalDurationMs = payload.requireLong("totalDurationMs"),
-            averageAgentObservationLatencyMs = payload.requireLong("averageAgentObservationLatencyMs"),
-            averageAgentActionLatencyMs = payload.requireLong("averageAgentActionLatencyMs"),
+            averageObservationLatencyMs = payload.requireLong("averageObservationLatencyMs"),
+            averageDispatchLatencyMs = payload.requireLong("averageDispatchLatencyMs"),
             averageEndToEndLatencyMs = payload.requireLong("averageEndToEndLatencyMs"),
             minEndToEndLatencyMs = payload.requireLong("minEndToEndLatencyMs"),
             maxEndToEndLatencyMs = payload.requireLong("maxEndToEndLatencyMs"),
             averageFindColorLatencyMs = payload.requireLong("averageFindColorLatencyMs"),
             averageFrameAcquireWaitMs = payload.requireLong("averageFrameAcquireWaitMs"),
             averageFrameAnalysisMs = payload.requireLong("averageFrameAnalysisMs"),
-            averageClickDispatchLatencyMs = payload.requireLong("averageClickDispatchLatencyMs"),
-            averageClickCompletionLatencyMs = payload.requireLong("averageClickCompletionLatencyMs"),
+            averageCompletionLatencyMs = payload.requireLong("averageCompletionLatencyMs"),
             averageUiRenderFps = payload.requireInt("averageUiRenderFps"),
             maxUiRenderFps = payload.requireInt("maxUiRenderFps"),
             averageVisibleUiFps = payload.requireInt("averageVisibleUiFps"),
@@ -264,16 +265,20 @@ object ResultFrameParser {
                     detectedAtMs = item.requireLong("detectedAtMs"),
                     clickDispatchedAtMs = item.requireLong("clickDispatchedAtMs"),
                     clickCompletedAtMs = item.requireLong("clickCompletedAtMs"),
-                    agentObservationLatencyMs = item.requireLong("agentObservationLatencyMs"),
-                    agentActionLatencyMs = item.requireLong("agentActionLatencyMs"),
+                    observationLatencyMs = item.requireLong("observationLatencyMs"),
+                    dispatchLatencyMs = item.requireLong("dispatchLatencyMs"),
                     endToEndLatencyMs = item.requireLong("endToEndLatencyMs"),
                     findColorLatencyMs = item.requireLong("findColorLatencyMs"),
+                    appActionLatencyMs = item.requireLong("appActionLatencyMs"),
+                    appRenderedFrameCount = item["appRenderedFrameCount"]?.jsonPrimitive?.doubleOrNull
+                        ?: error("Missing double field: appRenderedFrameCount"),
+                    singleFrameAcquireMs = item.requireLong("singleFrameAcquireMs"),
+                    singlePointActionMs = item.requireLong("singlePointActionMs"),
                     frameAcquireWaitMs = item.requireLong("frameAcquireWaitMs"),
                     frameAnalysisMs = item.requireLong("frameAnalysisMs"),
                     roiLastFrameIntervalMs = item.requireLong("roiLastFrameIntervalMs"),
                     roiAverageFrameIntervalMs = item.requireLong("roiAverageFrameIntervalMs"),
-                    clickDispatchLatencyMs = item.requireLong("clickDispatchLatencyMs"),
-                    clickCompletionLatencyMs = item.requireLong("clickCompletionLatencyMs"),
+                    completionLatencyMs = item.requireLong("completionLatencyMs"),
                     targetVisibleUiFps = item.requireInt("targetVisibleUiFps"),
                     clickCompletedUiFps = item.requireInt("clickCompletedUiFps"),
                     matchedX = item.requireInt("matchedX"),
