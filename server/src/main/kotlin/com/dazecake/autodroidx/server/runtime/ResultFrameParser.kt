@@ -13,10 +13,15 @@ import com.dazecake.autodroidx.server.protocol.ProtocolVersion
 import com.dazecake.autodroidx.server.protocol.RuntimeProviderState
 import com.dazecake.autodroidx.server.protocol.RuntimeMetadataDto
 import com.dazecake.autodroidx.server.protocol.ScreenshotResponse
+import com.dazecake.autodroidx.server.protocol.ScriptListResponse
+import com.dazecake.autodroidx.server.protocol.ScriptRecordResponse
 import com.dazecake.autodroidx.server.protocol.StreamSessionResponse
 import com.dazecake.autodroidx.server.protocol.StreamRecentFramesResponse
 import com.dazecake.autodroidx.server.protocol.StreamFrameMetadataResponse
 import com.dazecake.autodroidx.server.protocol.UiNodeActionResponse
+import com.dazecake.autodroidx.server.protocol.PluginListResponse
+import com.dazecake.autodroidx.server.protocol.PluginRecordResponse
+import com.dazecake.autodroidx.server.protocol.WaitPixelResponse
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -184,6 +189,75 @@ object ResultFrameParser {
                     bytes = item.requireInt("bytes"),
                     hasBitmap = item.requireBoolean("hasBitmap"),
                     remotePath = item.optionalString("remotePath"),
+                )
+            },
+        )
+    }
+
+    fun parseWaitPixel(serial: String, frame: JsonObject): WaitPixelResponse {
+        val payload = requireOkPayload(frame, "wait_pixel")
+        return WaitPixelResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            targetHex = payload.requireString("targetHex"),
+            tolerance = payload.requireInt("tolerance"),
+            matched = payload.requireBoolean("matched"),
+            x = payload.optionalInt("x"),
+            y = payload.optionalInt("y"),
+            red = payload.optionalInt("red"),
+            green = payload.optionalInt("green"),
+            blue = payload.optionalInt("blue"),
+            hex = payload.optionalString("hex"),
+            provider = payload.requireString("provider"),
+            frameSourceType = payload.optionalString("frameSourceType"),
+            sequence = payload.requireLong("sequence"),
+            frameAcquireWaitMs = payload.requireLong("frameAcquireWaitMs"),
+            frameAnalysisMs = payload.requireLong("frameAnalysisMs"),
+            matchedFrameElapsedMs = payload.requireLong("matchedFrameElapsedMs"),
+            matchedFrameListenerElapsedMs = payload.requireLong("matchedFrameListenerElapsedMs"),
+            matchedFrameSampledElapsedMs = payload.requireLong("matchedFrameSampledElapsedMs"),
+            resultReturnedElapsedMs = payload.requireLong("resultReturnedElapsedMs"),
+            roiPreWaitMs = payload.requireLong("roiPreWaitMs"),
+            roiSessionBuildMs = payload.requireLong("roiSessionBuildMs"),
+            roiSessionReused = payload.requireBoolean("roiSessionReused"),
+            roiLastFrameIntervalMs = payload.requireLong("roiLastFrameIntervalMs"),
+            roiAverageFrameIntervalMs = payload.requireLong("roiAverageFrameIntervalMs"),
+            localPath = "",
+        )
+    }
+
+    fun parseScriptList(serial: String, frame: JsonObject): ScriptListResponse {
+        val payload = requireOkPayload(frame, "script_list")
+        return ScriptListResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            scripts = payload.optionalObjectList("scripts").map { item ->
+                ScriptRecordResponse(
+                    id = item.requireString("id"),
+                    entryPath = item.requireString("entryPath"),
+                    engine = item.requireString("engine"),
+                    autoStart = item.requireBoolean("autoStart"),
+                    state = item.requireString("state"),
+                    detail = item.optionalString("detail"),
+                    updatedAtEpochMs = item.requireLong("updatedAtEpochMs"),
+                )
+            },
+        )
+    }
+
+    fun parsePluginList(serial: String, frame: JsonObject): PluginListResponse {
+        val payload = requireOkPayload(frame, "plugin_list")
+        return PluginListResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            plugins = payload.optionalObjectList("plugins").map { item ->
+                PluginRecordResponse(
+                    id = item.requireString("id"),
+                    type = item.requireString("type"),
+                    capabilityMetadata = item.requireStringList("capabilityMetadata"),
+                    enabled = item.requireBoolean("enabled"),
+                    detail = item.optionalString("detail"),
+                    updatedAtEpochMs = item.requireLong("updatedAtEpochMs"),
                 )
             },
         )

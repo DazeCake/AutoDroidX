@@ -1,7 +1,11 @@
 package com.dazecake.autodroidx.api.system
 
+import com.dazecake.autodroidx.api.system.request.BenchmarkColorReactionSnapshotRequest
+import com.dazecake.autodroidx.api.system.request.PrepareBenchmarkColorReactionRequest
+import com.dazecake.autodroidx.api.system.response.BenchmarkColorReactionSnapshotResponse
 import com.dazecake.autodroidx.api.system.response.FocusedComponentPayload
 import com.dazecake.autodroidx.api.system.response.HealthPayload
+import com.dazecake.autodroidx.api.system.response.PrepareBenchmarkColorReactionResponse
 
 /**
  * 系统 API 路由器。
@@ -15,6 +19,10 @@ internal class SystemApiRouter(
     fun health(port: Int): HealthPayload = route("health", { it.canHealth() }) { it.health(port) }
     fun currentActivity(): FocusedComponentPayload = route("current_activity", { it.canCurrentActivity() }) { it.currentActivity() }
     fun foregroundApp(): FocusedComponentPayload = route("foreground_app", { it.canForegroundApp() }) { it.foregroundApp() }
+    fun prepareBenchmarkColorReaction(request: PrepareBenchmarkColorReactionRequest): PrepareBenchmarkColorReactionResponse =
+        route("prepare_benchmark_color_reaction", { it.canPrepareBenchmarkColorReaction() }) { it.prepareBenchmarkColorReaction(request) }
+    fun benchmarkColorReactionSnapshot(request: BenchmarkColorReactionSnapshotRequest): BenchmarkColorReactionSnapshotResponse? =
+        route("benchmark_color_reaction_snapshot", { it.canBenchmarkColorReactionSnapshot() }) { it.benchmarkColorReactionSnapshot(request) }
 
     private fun <T> route(
         command: String,

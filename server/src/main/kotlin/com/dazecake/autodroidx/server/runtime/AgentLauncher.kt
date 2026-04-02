@@ -18,6 +18,7 @@ import com.dazecake.autodroidx.server.protocol.ScreenshotResponse
 import com.dazecake.autodroidx.server.protocol.AppControlResponse
 import com.dazecake.autodroidx.server.protocol.StreamSessionResponse
 import com.dazecake.autodroidx.server.protocol.StreamRecentFramesResponse
+import com.dazecake.autodroidx.server.protocol.WaitPixelResponse
 import com.dazecake.autodroidx.server.command.AccessibilityDiagnoseProviderState
 import com.dazecake.autodroidx.server.command.AccessibilityDiagnoseResponse
 import com.dazecake.autodroidx.server.command.AccessibilityAuthorizeResponse
@@ -25,6 +26,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -365,6 +368,107 @@ class AgentLauncher(
         }
     }
 
+    fun scriptList(serial: String): com.dazecake.autodroidx.server.protocol.ScriptListResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            val frame = session.request("script_list")
+            return ResultFrameParser.parseScriptList(serial, frame)
+        }
+    }
+
+    fun scriptRegister(
+        serial: String,
+        id: String,
+        entryPath: String,
+        engine: String?,
+        autoStart: Boolean?,
+    ): com.dazecake.autodroidx.server.protocol.ScriptListResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            session.request(
+                "script_register",
+                buildJsonObject {
+                    put("id", id)
+                    put("entryPath", entryPath)
+                    engine?.let { put("engine", it) }
+                    autoStart?.let { put("autoStart", it) }
+                },
+            )
+            return scriptList(serial)
+        }
+    }
+
+    fun scriptUpdate(
+        serial: String,
+        id: String,
+        state: String,
+        detail: String?,
+    ): com.dazecake.autodroidx.server.protocol.ScriptListResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            session.request(
+                "script_update",
+                buildJsonObject {
+                    put("id", id)
+                    put("state", state)
+                    detail?.let { put("detail", it) }
+                },
+            )
+            return scriptList(serial)
+        }
+    }
+
+    fun pluginList(serial: String): com.dazecake.autodroidx.server.protocol.PluginListResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            val frame = session.request("plugin_list")
+            return ResultFrameParser.parsePluginList(serial, frame)
+        }
+    }
+
+    fun pluginRegister(
+        serial: String,
+        id: String,
+        type: String,
+        capabilityMetadata: List<String>,
+    ): com.dazecake.autodroidx.server.protocol.PluginListResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            session.request(
+                "plugin_register",
+                buildJsonObject {
+                    put("id", id)
+                    put("type", type)
+                    put(
+                        "capabilityMetadata",
+                        JsonArray(capabilityMetadata.map(::JsonPrimitive)),
+                    )
+                },
+            )
+            return pluginList(serial)
+        }
+    }
+
+    fun pluginSetEnabled(
+        serial: String,
+        id: String,
+        enabled: Boolean,
+        detail: String?,
+    ): com.dazecake.autodroidx.server.protocol.PluginListResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            session.request(
+                "plugin_set_enabled",
+                buildJsonObject {
+                    put("id", id)
+                    put("enabled", enabled)
+                    detail?.let { put("detail", it) }
+                },
+            )
+            return pluginList(serial)
+        }
+    }
+
     fun benchmarkColorReaction(
         serial: String,
         rounds: Int?,
@@ -424,6 +528,34 @@ class AgentLauncher(
             x2 = x2,
             y2 = y2,
         )
+    }
+
+    fun waitPixel(
+        serial: String,
+        targetHex: String,
+        tolerance: Int,
+        x: Int,
+        y: Int,
+        timeoutMs: Long?,
+        pollMs: Int?,
+        strategy: String?,
+    ): WaitPixelResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            val frame = session.request(
+                "wait_pixel",
+                buildJsonObject {
+                    put("targetHex", targetHex)
+                    put("tolerance", tolerance)
+                    put("x", x)
+                    put("y", y)
+                    timeoutMs?.let { put("timeoutMs", it) }
+                    pollMs?.let { put("pollMs", it) }
+                    strategy?.let { put("strategy", it) }
+                }
+            )
+            return ResultFrameParser.parseWaitPixel(serial, frame)
+        }
     }
 
     private fun samplePixelViaAgent(serial: String, x: Int, y: Int): PixelSampleResponse {

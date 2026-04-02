@@ -18,6 +18,8 @@ import com.dazecake.autodroidx.api.operation.response.InputTextResponse
 import com.dazecake.autodroidx.api.operation.response.LaunchAppResponse
 import com.dazecake.autodroidx.api.operation.response.StopAppResponse
 import com.dazecake.autodroidx.api.operation.response.UiNodeActionResponse
+import com.dazecake.autodroidx.plugin.NoopPluginExtensionRegistry
+import com.dazecake.autodroidx.plugin.PluginExtensionRegistry
 import com.dazecake.autodroidx.runtime.accessibility.AccessibilityRuntime
 import com.dazecake.autodroidx.runtime.root.RootRuntime
 import com.dazecake.autodroidx.runtime.shell.ShellAppRuntime
@@ -36,16 +38,24 @@ class DefaultOperationApi(
     rootRuntime: RootRuntime,
     shellInputRuntime: ShellInputRuntime,
     shellAppRuntime: ShellAppRuntime,
+    pluginExtensionRegistry: PluginExtensionRegistry = NoopPluginExtensionRegistry,
 ) : OperationApi {
     private val registry = OperationApiRegistry(
-        handlers = listOf(
-            RootOperationApiHandler(rootRuntime),
-            AccessibilityOperationApiHandler(accessibilityRuntime),
-            ShellOperationApiHandler(
-                shellInputRuntime = shellInputRuntime,
-                shellAppRuntime = shellAppRuntime,
-            ),
-        )
+        handlers = buildList {
+            addAll(pluginExtensionRegistry.operationHandlers())
+            add(
+                RootOperationApiHandler(rootRuntime)
+            )
+            add(
+                AccessibilityOperationApiHandler(accessibilityRuntime)
+            )
+            add(
+                ShellOperationApiHandler(
+                    shellInputRuntime = shellInputRuntime,
+                    shellAppRuntime = shellAppRuntime,
+                )
+            )
+        }
     )
     private val router = OperationApiRouter(registry)
     private val fallback = OperationApiFallback(router)

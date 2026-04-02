@@ -18,6 +18,7 @@ import com.dazecake.autodroidx.api.vision.request.SamplePixelRequest
 import com.dazecake.autodroidx.api.vision.request.SampleRegionRequest
 import com.dazecake.autodroidx.api.vision.request.StreamRecentRequest
 import com.dazecake.autodroidx.api.vision.request.StreamStartRequest
+import com.dazecake.autodroidx.api.vision.request.WaitPixelRequest
 import com.dazecake.autodroidx.runner.benchmark.BenchmarkColorReactionRunner
 import com.dazecake.autodroidx.runner.benchmark.request.BenchmarkColorReactionRequest
 import com.dazecake.autodroidx.runtime.AgentCommand
@@ -56,6 +57,7 @@ internal class AgentRunner(
         "sample_pixel" -> AgentJsonProtocol.ok("sample_pixel", visionApi.samplePixel(payload.decodePayload<SamplePixelRequest>()).toJsonObject())
         "sample_region" -> AgentJsonProtocol.ok("sample_region", visionApi.sampleRegion(payload.decodePayload<SampleRegionRequest>()).toJsonObject())
         "find_color" -> AgentJsonProtocol.ok("find_color", visionApi.findColor(payload.decodePayload<FindColorRequest>()).toJsonObject())
+        "wait_pixel" -> AgentJsonProtocol.ok("wait_pixel", visionApi.waitPixel(payload.decodePayload<WaitPixelRequest>()).toJsonObject())
         "stream_start" -> AgentJsonProtocol.ok("stream_start", visionApi.streamStart(payload.decodePayload<StreamStartRequest>()).toJsonObject())
         "stream_status" -> AgentJsonProtocol.ok("stream_status", visionApi.streamStatus().toJsonObject())
         "stream_stop" -> AgentJsonProtocol.ok("stream_stop", visionApi.streamStop().toJsonObject())

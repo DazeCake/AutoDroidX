@@ -7,10 +7,13 @@ import com.dazecake.autodroidx.api.vision.response.ScreenshotResponse
 import com.dazecake.autodroidx.api.vision.response.StreamFrameMetadataResponse
 import com.dazecake.autodroidx.api.vision.response.StreamRecentResponse
 import com.dazecake.autodroidx.api.vision.response.StreamSessionResponse
+import com.dazecake.autodroidx.api.vision.response.WaitPixelResponse
+import com.dazecake.autodroidx.runtime.vision.AtomicWaitPixelResult
 import com.dazecake.autodroidx.runtime.vision.CapturedFrame
 import com.dazecake.autodroidx.runtime.vision.ColorMatch
 import com.dazecake.autodroidx.runtime.vision.PixelSample
 import com.dazecake.autodroidx.runtime.vision.RegionSample
+import com.dazecake.autodroidx.runtime.vision.RgbColor
 import com.dazecake.autodroidx.runtime.vision.stream.StreamRecentFramesSnapshot
 import com.dazecake.autodroidx.runtime.vision.stream.StreamSessionStatus
 
@@ -75,6 +78,38 @@ internal fun ColorMatch.toFindColorResponse(frame: CapturedFrame): FindColorResp
     green = color?.green,
     blue = color?.blue,
     hex = color?.toHex(),
+)
+
+internal fun AtomicWaitPixelResult.toWaitPixelResponse(
+    target: RgbColor,
+    tolerance: Int,
+): WaitPixelResponse = WaitPixelResponse(
+    provider = providerName,
+    frameSourceType = frameSourceType,
+    remotePath = null,
+    format = format,
+    bytes = bytes,
+    targetHex = target.toHex(),
+    tolerance = tolerance,
+    matched = matched,
+    x = x,
+    y = y,
+    red = color?.red,
+    green = color?.green,
+    blue = color?.blue,
+    hex = color?.toHex(),
+    sequence = sequence,
+    frameAcquireWaitMs = frameAcquireWaitMs,
+    frameAnalysisMs = frameAnalysisMs,
+    matchedFrameElapsedMs = matchedFrameElapsedMs,
+    matchedFrameListenerElapsedMs = matchedFrameListenerElapsedMs,
+    matchedFrameSampledElapsedMs = matchedFrameSampledElapsedMs,
+    resultReturnedElapsedMs = resultReturnedElapsedMs,
+    roiPreWaitMs = roiPreWaitMs,
+    roiSessionBuildMs = roiSessionBuildMs,
+    roiSessionReused = roiSessionReused,
+    roiLastFrameIntervalMs = roiLastFrameIntervalMs,
+    roiAverageFrameIntervalMs = roiAverageFrameIntervalMs,
 )
 
 /** 将流会话状态标准化为协议输出。 */

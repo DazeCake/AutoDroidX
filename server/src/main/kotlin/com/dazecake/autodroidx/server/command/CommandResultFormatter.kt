@@ -220,6 +220,28 @@ object CommandResultFormatter {
             }
         }
 
+        is ScriptListResult -> buildString {
+            val response = result.response
+            appendLine("script_list:")
+            appendLine("  protocol=${response.protocolVersion}")
+            appendLine("  serial=${response.serial}")
+            appendLine("  scripts:")
+            response.scripts.forEach { script ->
+                appendLine("    - id=${script.id} state=${script.state} engine=${script.engine} autoStart=${script.autoStart} entryPath=${script.entryPath} detail=${script.detail.orEmpty()} updatedAtEpochMs=${script.updatedAtEpochMs}")
+            }
+        }
+
+        is PluginListResult -> buildString {
+            val response = result.response
+            appendLine("plugin_list:")
+            appendLine("  protocol=${response.protocolVersion}")
+            appendLine("  serial=${response.serial}")
+            appendLine("  plugins:")
+            response.plugins.forEach { plugin ->
+                appendLine("    - id=${plugin.id} type=${plugin.type} enabled=${plugin.enabled} capabilityMetadata=${plugin.capabilityMetadata.joinToString(",")} detail=${plugin.detail.orEmpty()} updatedAtEpochMs=${plugin.updatedAtEpochMs}")
+            }
+        }
+
         is ColorSearchResult -> buildString {
             val response = result.response
             appendLine("find_color:")
@@ -236,6 +258,37 @@ object CommandResultFormatter {
             appendLine("  hex=${response.hex.orEmpty()}")
             appendLine("  provider=${response.provider}")
             appendLine("  frameSourceType=${response.frameSourceType.orEmpty()}")
+            appendLine("  localPath=${response.localPath}")
+        }
+
+        is WaitPixelResult -> buildString {
+            val response = result.response
+            appendLine("wait_pixel:")
+            appendLine("  protocol=${response.protocolVersion}")
+            appendLine("  serial=${response.serial}")
+            appendLine("  targetHex=${response.targetHex}")
+            appendLine("  tolerance=${response.tolerance}")
+            appendLine("  matched=${response.matched}")
+            appendLine("  x=${response.x ?: ""}")
+            appendLine("  y=${response.y ?: ""}")
+            appendLine("  red=${response.red ?: ""}")
+            appendLine("  green=${response.green ?: ""}")
+            appendLine("  blue=${response.blue ?: ""}")
+            appendLine("  hex=${response.hex.orEmpty()}")
+            appendLine("  provider=${response.provider}")
+            appendLine("  frameSourceType=${response.frameSourceType.orEmpty()}")
+            appendLine("  sequence=${response.sequence}")
+            appendLine("  frameAcquireWaitMs=${response.frameAcquireWaitMs}")
+            appendLine("  frameAnalysisMs=${response.frameAnalysisMs}")
+            appendLine("  matchedFrameElapsedMs=${response.matchedFrameElapsedMs}")
+            appendLine("  matchedFrameListenerElapsedMs=${response.matchedFrameListenerElapsedMs}")
+            appendLine("  matchedFrameSampledElapsedMs=${response.matchedFrameSampledElapsedMs}")
+            appendLine("  resultReturnedElapsedMs=${response.resultReturnedElapsedMs}")
+            appendLine("  roiPreWaitMs=${response.roiPreWaitMs}")
+            appendLine("  roiSessionBuildMs=${response.roiSessionBuildMs}")
+            appendLine("  roiSessionReused=${response.roiSessionReused}")
+            appendLine("  roiLastFrameIntervalMs=${response.roiLastFrameIntervalMs}")
+            appendLine("  roiAverageFrameIntervalMs=${response.roiAverageFrameIntervalMs}")
             appendLine("  localPath=${response.localPath}")
         }
 

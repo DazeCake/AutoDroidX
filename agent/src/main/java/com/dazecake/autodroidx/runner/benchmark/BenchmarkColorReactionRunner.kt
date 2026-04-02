@@ -8,6 +8,7 @@ import com.dazecake.autodroidx.api.operation.request.LaunchAppRequest
 import com.dazecake.autodroidx.api.system.SystemApi
 import com.dazecake.autodroidx.api.vision.VisionApi
 import com.dazecake.autodroidx.api.vision.request.StreamStartRequest
+import com.dazecake.autodroidx.api.vision.request.WaitPixelRequest
 import com.dazecake.autodroidx.runner.benchmark.request.BenchmarkColorReactionRequest
 import com.dazecake.autodroidx.runner.benchmark.response.BenchmarkColorReactionResponse
 import com.dazecake.autodroidx.runner.benchmark.response.BenchmarkColorReactionRoundResult
@@ -444,17 +445,21 @@ internal class BenchmarkColorReactionRunner(
         atomicWaitStrategy: AtomicWaitStrategy,
     ): FixedPointColorMatch {
         val loopStartedAtMs = monotonicNowMs()
-        val waitResult = atomicRuntime.waitPixel(
-            target = target,
-            tolerance = tolerance,
-            x = point.x,
-            y = point.y,
-            timeoutMs = timeoutMs,
-            pollMs = 1L,
-            strategy = atomicWaitStrategy.wireValue,
-        )
+        val waitResult = runCatching {
+            visionApi.waitPixel(
+                WaitPixelRequest(
+                    targetHex = target.toHex(),
+                    tolerance = tolerance,
+                    x = point.x,
+                    y = point.y,
+                    timeoutMs = timeoutMs,
+                    pollMs = 1L,
+                    strategy = atomicWaitStrategy.wireValue,
+                )
+            )
+        }.getOrNull()
         waitResult?.let { result ->
-            if (result.matched && result.color != null) {
+            if (result.matched && result.hex != null) {
                 val totalObservationMs = (monotonicNowMs() - loopStartedAtMs).coerceAtLeast(0L)
                 val matchedFrameToListenerMs = if (result.matchedFrameElapsedMs >= 0L && result.matchedFrameListenerElapsedMs >= 0L) {
                     (result.matchedFrameListenerElapsedMs - result.matchedFrameElapsedMs).coerceAtLeast(0L)
@@ -491,7 +496,7 @@ internal class BenchmarkColorReactionRunner(
                         ?.takeIf { it >= 0L }
                 return FixedPointColorMatch(
                     point = point,
-                    hex = result.color.toHex(),
+                    hex = result.hex,
                     frameSourceType = result.frameSourceType,
                     streamObservationLatencyMs = totalObservationMs,
                     frameAcquireWaitMs = result.frameAcquireWaitMs,

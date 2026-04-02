@@ -22,7 +22,7 @@ import com.dazecake.autodroidx.api.operation.response.UiNodeActionResponse
  * `canXxx()` 用于声明当前 provider 在当前设备状态下是否可被路由，
  * 真正执行时若失败，则交由 router 继续尝试后续 provider。
  */
-internal interface OperationApiHandler {
+interface OperationApiHandler {
     val providerName: String
     fun canInputTap(): Boolean = false
     fun canInputSwipe(): Boolean = false

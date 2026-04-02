@@ -115,6 +115,35 @@ data class ColorSearchResponse(
     val localPath: String,
 )
 
+data class WaitPixelResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val targetHex: String,
+    val tolerance: Int,
+    val matched: Boolean,
+    val x: Int?,
+    val y: Int?,
+    val red: Int?,
+    val green: Int?,
+    val blue: Int?,
+    val hex: String?,
+    val provider: String,
+    val frameSourceType: String?,
+    val sequence: Long,
+    val frameAcquireWaitMs: Long,
+    val frameAnalysisMs: Long,
+    val matchedFrameElapsedMs: Long,
+    val matchedFrameListenerElapsedMs: Long,
+    val matchedFrameSampledElapsedMs: Long,
+    val resultReturnedElapsedMs: Long,
+    val roiPreWaitMs: Long,
+    val roiSessionBuildMs: Long,
+    val roiSessionReused: Boolean,
+    val roiLastFrameIntervalMs: Long,
+    val roiAverageFrameIntervalMs: Long,
+    val localPath: String,
+)
+
 data class RegionSampleResponse(
     val protocolVersion: ProtocolVersion,
     val serial: String,
@@ -227,6 +256,37 @@ data class UiNodeActionResponse(
     val bounds: String?,
     val text: String?,
     val resourceId: String?,
+)
+
+data class ScriptRecordResponse(
+    val id: String,
+    val entryPath: String,
+    val engine: String,
+    val autoStart: Boolean,
+    val state: String,
+    val detail: String?,
+    val updatedAtEpochMs: Long,
+)
+
+data class ScriptListResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val scripts: List<ScriptRecordResponse>,
+)
+
+data class PluginRecordResponse(
+    val id: String,
+    val type: String,
+    val capabilityMetadata: List<String>,
+    val enabled: Boolean,
+    val detail: String?,
+    val updatedAtEpochMs: Long,
+)
+
+data class PluginListResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val plugins: List<PluginRecordResponse>,
 )
 
 data class SmokeStepResult(

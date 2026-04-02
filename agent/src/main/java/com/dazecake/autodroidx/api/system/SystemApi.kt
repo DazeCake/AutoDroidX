@@ -1,7 +1,11 @@
 package com.dazecake.autodroidx.api.system
 
+import com.dazecake.autodroidx.api.system.request.BenchmarkColorReactionSnapshotRequest
+import com.dazecake.autodroidx.api.system.request.PrepareBenchmarkColorReactionRequest
+import com.dazecake.autodroidx.api.system.response.BenchmarkColorReactionSnapshotResponse
 import com.dazecake.autodroidx.api.system.response.FocusedComponentPayload
 import com.dazecake.autodroidx.api.system.response.HealthPayload
+import com.dazecake.autodroidx.api.system.response.PrepareBenchmarkColorReactionResponse
 
 /**
  * 系统能力 API。
@@ -19,4 +23,10 @@ interface SystemApi {
 
     /** 返回当前前台应用信息。 */
     fun foregroundApp(): FocusedComponentPayload
+
+    /** 初始化 benchmark 反应测试运行配置。 */
+    fun prepareBenchmarkColorReaction(request: PrepareBenchmarkColorReactionRequest): PrepareBenchmarkColorReactionResponse
+
+    /** 查询 benchmark 反应测试状态快照。 */
+    fun benchmarkColorReactionSnapshot(request: BenchmarkColorReactionSnapshotRequest): BenchmarkColorReactionSnapshotResponse?
 }

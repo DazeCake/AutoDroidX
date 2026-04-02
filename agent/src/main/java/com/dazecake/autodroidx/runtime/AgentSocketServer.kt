@@ -3,7 +3,8 @@ package com.dazecake.autodroidx.runtime
 import com.dazecake.autodroidx.api.operation.DefaultOperationApi
 import com.dazecake.autodroidx.api.system.DefaultSystemApi
 import com.dazecake.autodroidx.api.vision.DefaultVisionApi
-import com.dazecake.autodroidx.plugin.PlaceholderPluginManager
+import com.dazecake.autodroidx.plugin.DefaultPluginHostServices
+import com.dazecake.autodroidx.plugin.DefaultPluginManager
 import com.dazecake.autodroidx.runner.AgentRunner
 import com.dazecake.autodroidx.runner.benchmark.BenchmarkColorReactionRunner
 import com.dazecake.autodroidx.runtime.RoutingPolicy
@@ -29,7 +30,7 @@ import com.dazecake.autodroidx.runtime.vision.snapshot.SnapshotFrameSourcePipeli
 import com.dazecake.autodroidx.runtime.vision.stream.SnapshotBridgeStreamFrameSourceRuntime
 import com.dazecake.autodroidx.runtime.vision.stream.StreamFrameSourcePipeline
 import com.dazecake.autodroidx.runtime.vision.stream.StreamSessionRuntime
-import com.dazecake.autodroidx.script.PlaceholderScriptManager
+import com.dazecake.autodroidx.script.DefaultScriptManager
 import com.dazecake.autodroidx.session.AgentSessionManager
 import com.dazecake.autodroidx.utils.Log
 import java.net.InetAddress
@@ -112,48 +113,52 @@ class AgentSocketServer(
             streamSessionRuntime = StreamSessionRuntime(streamPipeline),
             atomicVisionRuntime = atomicVisionRuntime,
         )
+        val scriptManager = DefaultScriptManager()
+        val pluginManager = DefaultPluginManager(runtimeMetadata = metadata)
+        pluginManager.startService()
+        val systemApi = DefaultSystemApi(
+            accessibilityRuntime = accessibilityRuntime,
+            rootRuntime = rootRuntime,
+            focusedComponentRuntime = focusedComponentRuntime,
+            frameCoordinator = frameCoordinator,
+            scriptManager = scriptManager,
+            pluginManager = pluginManager,
+            metadata = metadata,
+            pluginExtensionRegistry = pluginManager,
+        )
+        val operationApi = DefaultOperationApi(
+            accessibilityRuntime = accessibilityRuntime,
+            rootRuntime = rootRuntime,
+            shellInputRuntime = ShellInputRuntime(shell),
+            shellAppRuntime = ShellAppRuntime(shell),
+            pluginExtensionRegistry = pluginManager,
+        )
+        val visionApi = DefaultVisionApi(
+            frameCoordinator = frameCoordinator,
+            accessibilityRuntime = accessibilityRuntime,
+            shellUiRuntime = shellUiRuntime,
+            pluginExtensionRegistry = pluginManager,
+        )
+        pluginManager.bindHostServices(
+            DefaultPluginHostServices(
+                operationApi = operationApi,
+                visionApi = visionApi,
+                systemApi = systemApi,
+                runtimeMetadata = metadata,
+            )
+        )
         val sessionManager = AgentSessionManager(
             runner = AgentRunner(
                 metadata = metadata,
                 port = port,
-                systemApi = DefaultSystemApi(
-                    accessibilityRuntime = accessibilityRuntime,
-                    rootRuntime = rootRuntime,
-                    focusedComponentRuntime = focusedComponentRuntime,
-                    frameCoordinator = frameCoordinator,
-                    metadata = metadata,
-                ),
-                operationApi = DefaultOperationApi(
-                    accessibilityRuntime = accessibilityRuntime,
-                    rootRuntime = rootRuntime,
-                    shellInputRuntime = ShellInputRuntime(shell),
-                    shellAppRuntime = ShellAppRuntime(shell),
-                ),
-                visionApi = DefaultVisionApi(
-                    frameCoordinator = frameCoordinator,
-                    accessibilityRuntime = accessibilityRuntime,
-                    shellUiRuntime = shellUiRuntime,
-                ),
+                systemApi = systemApi,
+                operationApi = operationApi,
+                visionApi = visionApi,
                 benchmarkColorReactionRunner = BenchmarkColorReactionRunner(
                     applicationId = metadata.applicationId,
-                    systemApi = DefaultSystemApi(
-                        accessibilityRuntime = accessibilityRuntime,
-                        rootRuntime = rootRuntime,
-                        focusedComponentRuntime = focusedComponentRuntime,
-                        frameCoordinator = frameCoordinator,
-                        metadata = metadata,
-                    ),
-                    operationApi = DefaultOperationApi(
-                        accessibilityRuntime = accessibilityRuntime,
-                        rootRuntime = rootRuntime,
-                        shellInputRuntime = ShellInputRuntime(shell),
-                        shellAppRuntime = ShellAppRuntime(shell),
-                    ),
-                    visionApi = DefaultVisionApi(
-                        frameCoordinator = frameCoordinator,
-                        accessibilityRuntime = accessibilityRuntime,
-                        shellUiRuntime = shellUiRuntime,
-                    ),
+                    systemApi = systemApi,
+                    operationApi = operationApi,
+                    visionApi = visionApi,
                     frameCoordinator = frameCoordinator,
                     rootRuntime = rootRuntime,
                     defaultAtomicVisionRuntime = atomicVisionRuntime,
@@ -161,8 +166,8 @@ class AgentSocketServer(
                     surfaceMirrorAtomicVisionRuntime = surfaceMirrorAtomicVisionRuntime,
                 ),
             ),
-            scriptManager = PlaceholderScriptManager,
-            pluginManager = PlaceholderPluginManager,
+            scriptManager = scriptManager,
+            pluginManager = pluginManager,
         )
         ServerSocket(port, 8, InetAddress.getByName("127.0.0.1")).use { server ->
             Log.stage(BootstrapStage.READY, "agent socket server listening", mapOf(

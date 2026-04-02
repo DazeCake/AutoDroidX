@@ -22,6 +22,14 @@ data class ServerOptions(
     val mode: String?,
     val tolerance: Int?,
     val atomicWait: String?,
+    val id: String?,
+    val entryPath: String?,
+    val engine: String?,
+    val enabled: Boolean?,
+    val state: String?,
+    val detail: String?,
+    val type: String?,
+    val capabilityMetadata: List<String>,
 ) {
     enum class Command {
         LIST_DEVICES,
@@ -35,10 +43,17 @@ data class ServerOptions(
         SCREENSHOT,
         SAMPLE_PIXEL,
         SAMPLE_REGION,
+        WAIT_PIXEL,
         STREAM_START,
         STREAM_STATUS,
         STREAM_STOP,
         STREAM_RECENT,
+        SCRIPT_LIST,
+        SCRIPT_REGISTER,
+        SCRIPT_UPDATE,
+        PLUGIN_LIST,
+        PLUGIN_REGISTER,
+        PLUGIN_SET_ENABLED,
         FIND_COLOR,
         LAUNCH_APP,
         STOP_APP,
@@ -87,6 +102,14 @@ data class ServerOptions(
                     mode = null,
                     tolerance = null,
                     atomicWait = null,
+                    id = null,
+                    entryPath = null,
+                    engine = null,
+                    enabled = null,
+                    state = null,
+                    detail = null,
+                    type = null,
+                    capabilityMetadata = emptyList(),
                 )
             }
 
@@ -102,10 +125,17 @@ data class ServerOptions(
                 "screenshot" -> Command.SCREENSHOT
                 "sample_pixel", "sample-pixel" -> Command.SAMPLE_PIXEL
                 "sample_region", "sample-region" -> Command.SAMPLE_REGION
+                "wait_pixel", "wait-pixel" -> Command.WAIT_PIXEL
                 "stream_start", "stream-start" -> Command.STREAM_START
                 "stream_status", "stream-status" -> Command.STREAM_STATUS
                 "stream_stop", "stream-stop" -> Command.STREAM_STOP
                 "stream_recent", "stream-recent" -> Command.STREAM_RECENT
+                "script_list", "script-list" -> Command.SCRIPT_LIST
+                "script_register", "script-register" -> Command.SCRIPT_REGISTER
+                "script_update", "script-update" -> Command.SCRIPT_UPDATE
+                "plugin_list", "plugin-list" -> Command.PLUGIN_LIST
+                "plugin_register", "plugin-register" -> Command.PLUGIN_REGISTER
+                "plugin_set_enabled", "plugin-set-enabled" -> Command.PLUGIN_SET_ENABLED
                 "find_color", "find-color" -> Command.FIND_COLOR
                 "launch_app", "launch-app" -> Command.LAUNCH_APP
                 "stop_app", "stop-app" -> Command.STOP_APP
@@ -150,6 +180,14 @@ data class ServerOptions(
             var mode: String? = null
             var tolerance: Int? = null
             var atomicWait: String? = null
+            var id: String? = null
+            var entryPath: String? = null
+            var engine: String? = null
+            var enabled: Boolean? = null
+            var state: String? = null
+            var detail: String? = null
+            var type: String? = null
+            val capabilityMetadata = mutableListOf<String>()
             var index = 1
             while (index < args.size) {
                 when (val arg = args[index]) {
@@ -261,6 +299,54 @@ data class ServerOptions(
                             ?: throw IllegalArgumentException("Missing value for $arg")
                     }
 
+                    "--id" -> {
+                        index += 1
+                        id = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--entry-path" -> {
+                        index += 1
+                        entryPath = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--engine" -> {
+                        index += 1
+                        engine = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--enabled" -> {
+                        index += 1
+                        enabled = args.getOrNull(index)?.toBooleanStrictOrNull()
+                            ?: throw IllegalArgumentException("Missing or invalid value for $arg")
+                    }
+
+                    "--state" -> {
+                        index += 1
+                        state = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--detail" -> {
+                        index += 1
+                        detail = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--type" -> {
+                        index += 1
+                        type = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--capability" -> {
+                        index += 1
+                        capabilityMetadata += args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
                     "--tolerance" -> {
                         index += 1
                         tolerance = args.getOrNull(index)?.toIntOrNull()
@@ -278,9 +364,9 @@ data class ServerOptions(
                 index += 1
             }
 
-            validate(command, x, y, x2, y2, text, keyevent, provider, packageName, activityName, resourceId, mode, tolerance, intervalMs, limit, atomicWait)
+            validate(command, x, y, x2, y2, text, keyevent, provider, packageName, activityName, resourceId, mode, tolerance, intervalMs, limit, atomicWait, id, entryPath, enabled, state, type)
             return ServerOptions(
-                command, serial, x, y, x2, y2, text, keyevent, provider, packageName, activityName, resourceId, indexValue, timeoutMs, durationMs, intervalMs, limit, rounds, mode, tolerance, atomicWait
+                command, serial, x, y, x2, y2, text, keyevent, provider, packageName, activityName, resourceId, indexValue, timeoutMs, durationMs, intervalMs, limit, rounds, mode, tolerance, atomicWait, id, entryPath, engine, enabled, state, detail, type, capabilityMetadata
             )
         }
 
@@ -301,6 +387,11 @@ data class ServerOptions(
             intervalMs: Int?,
             limit: Int?,
             atomicWait: String?,
+            id: String?,
+            entryPath: String?,
+            enabled: Boolean?,
+            state: String?,
+            type: String?,
         ) {
             when (command) {
                 Command.ACCESSIBILITY_AUTHORIZE -> {
@@ -355,12 +446,47 @@ data class ServerOptions(
                     }
                 }
 
+                Command.WAIT_PIXEL -> {
+                    require(!text.isNullOrEmpty()) { "wait_pixel requires --text with hex color like #D64B3B" }
+                    require(x != null && y != null) { "wait_pixel requires --x and --y" }
+                    require(tolerance == null || tolerance >= 0) { "wait_pixel --tolerance must be >= 0" }
+                    require(intervalMs == null || intervalMs > 0) { "wait_pixel --interval-ms must be > 0" }
+                    require(mode == null || mode in setOf("auto", "roi", "full_frame")) {
+                        "wait_pixel --mode must be one of: auto, roi, full_frame"
+                    }
+                }
+
                 Command.STREAM_START -> {
                     require(intervalMs == null || intervalMs > 0) { "stream_start --interval-ms must be > 0" }
                 }
 
                 Command.STREAM_RECENT -> {
                     require(limit == null || limit > 0) { "stream_recent --limit must be > 0" }
+                }
+
+                Command.SCRIPT_REGISTER -> {
+                    require(!id.isNullOrEmpty()) { "script_register requires --id" }
+                    require(!entryPath.isNullOrEmpty()) { "script_register requires --entry-path" }
+                }
+
+                Command.SCRIPT_UPDATE -> {
+                    require(!id.isNullOrEmpty()) { "script_update requires --id" }
+                    require(!state.isNullOrEmpty()) { "script_update requires --state" }
+                    require(state in setOf("registered", "loaded", "initialized", "running", "cancelled", "disposed", "failed")) {
+                        "script_update --state must be one of: registered, loaded, initialized, running, cancelled, disposed, failed"
+                    }
+                }
+
+                Command.PLUGIN_REGISTER -> {
+                    require(!id.isNullOrEmpty()) { "plugin_register requires --id" }
+                    require(type in setOf("api_extension", "runtime_provider_extension")) {
+                        "plugin_register --type must be one of: api_extension, runtime_provider_extension"
+                    }
+                }
+
+                Command.PLUGIN_SET_ENABLED -> {
+                    require(!id.isNullOrEmpty()) { "plugin_set_enabled requires --id" }
+                    require(enabled != null) { "plugin_set_enabled requires --enabled true|false" }
                 }
 
                 Command.FIND_COLOR -> {

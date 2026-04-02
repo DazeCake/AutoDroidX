@@ -14,12 +14,15 @@ import com.dazecake.autodroidx.server.protocol.PixelSampleResponse
 import com.dazecake.autodroidx.server.protocol.ProbeAgentResponse
 import com.dazecake.autodroidx.server.protocol.RegionSampleResponse
 import com.dazecake.autodroidx.server.protocol.ScreenshotResponse
+import com.dazecake.autodroidx.server.protocol.ScriptListResponse
 import com.dazecake.autodroidx.server.protocol.SmokeTestResponse
 import com.dazecake.autodroidx.server.protocol.StreamSessionResponse
 import com.dazecake.autodroidx.server.protocol.StreamRecentFramesResponse
 import com.dazecake.autodroidx.server.protocol.UiNodeActionResponse
+import com.dazecake.autodroidx.server.protocol.WaitPixelResponse
 import com.dazecake.autodroidx.server.protocol.WaitForAppResponse
 import com.dazecake.autodroidx.server.protocol.WaitForUiTextResponse
+import com.dazecake.autodroidx.server.protocol.PluginListResponse
 
 sealed interface ServerCommand
 
@@ -74,6 +77,17 @@ data class FindColorCommand(
     val y2: Int?,
 ) : ServerCommand
 
+data class WaitPixelCommand(
+    val serial: String?,
+    val text: String,
+    val tolerance: Int,
+    val x: Int,
+    val y: Int,
+    val timeoutMs: Long?,
+    val intervalMs: Int?,
+    val mode: String?,
+) : ServerCommand
+
 data class SampleRegionCommand(
     val serial: String?,
     val x: Int,
@@ -98,6 +112,43 @@ data class StreamStopCommand(
 data class StreamRecentCommand(
     val serial: String?,
     val limit: Int?,
+) : ServerCommand
+
+data class ScriptListCommand(
+    val serial: String?,
+) : ServerCommand
+
+data class ScriptRegisterCommand(
+    val serial: String?,
+    val id: String,
+    val entryPath: String,
+    val engine: String?,
+    val autoStart: Boolean?,
+) : ServerCommand
+
+data class ScriptUpdateCommand(
+    val serial: String?,
+    val id: String,
+    val state: String,
+    val detail: String?,
+) : ServerCommand
+
+data class PluginListCommand(
+    val serial: String?,
+) : ServerCommand
+
+data class PluginRegisterCommand(
+    val serial: String?,
+    val id: String,
+    val type: String,
+    val capabilityMetadata: List<String>,
+) : ServerCommand
+
+data class PluginSetEnabledCommand(
+    val serial: String?,
+    val id: String,
+    val enabled: Boolean,
+    val detail: String?,
 ) : ServerCommand
 
 data class LaunchAppCommand(
@@ -292,6 +343,10 @@ data class ColorSearchResult(
     val response: ColorSearchResponse,
 ) : CommandResult
 
+data class WaitPixelResult(
+    val response: WaitPixelResponse,
+) : CommandResult
+
 data class RegionSampleResult(
     val response: RegionSampleResponse,
 ) : CommandResult
@@ -302,6 +357,14 @@ data class StreamSessionResult(
 
 data class StreamRecentFramesResult(
     val response: StreamRecentFramesResponse,
+) : CommandResult
+
+data class ScriptListResult(
+    val response: ScriptListResponse,
+) : CommandResult
+
+data class PluginListResult(
+    val response: PluginListResponse,
 ) : CommandResult
 
 data class AppControlResult(

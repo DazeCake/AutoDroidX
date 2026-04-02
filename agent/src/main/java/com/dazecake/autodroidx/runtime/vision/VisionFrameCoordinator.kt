@@ -64,8 +64,9 @@ class VisionFrameCoordinator(
         y: Int,
         timeoutMs: Long,
         pollMs: Long = 4L,
+        strategy: String? = null,
     ): AtomicWaitPixelResult? =
-        atomicVisionRuntime?.waitPixel(target, tolerance, x, y, timeoutMs, pollMs)
+        atomicVisionRuntime?.waitPixel(target, tolerance, x, y, timeoutMs, pollMs, strategy)
 
     fun atomicStateSnapshotOrNull(): RootVideoBridgeStateSnapshot? =
         atomicVisionRuntime?.stateSnapshot()

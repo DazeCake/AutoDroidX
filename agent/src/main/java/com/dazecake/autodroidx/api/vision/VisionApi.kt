@@ -5,6 +5,7 @@ import com.dazecake.autodroidx.api.vision.request.SamplePixelRequest
 import com.dazecake.autodroidx.api.vision.request.SampleRegionRequest
 import com.dazecake.autodroidx.api.vision.request.StreamRecentRequest
 import com.dazecake.autodroidx.api.vision.request.StreamStartRequest
+import com.dazecake.autodroidx.api.vision.request.WaitPixelRequest
 import com.dazecake.autodroidx.api.vision.response.DumpUiResponse
 import com.dazecake.autodroidx.api.vision.response.FindColorResponse
 import com.dazecake.autodroidx.api.vision.response.PixelSampleResponse
@@ -12,6 +13,7 @@ import com.dazecake.autodroidx.api.vision.response.RegionSampleResponse
 import com.dazecake.autodroidx.api.vision.response.ScreenshotResponse
 import com.dazecake.autodroidx.api.vision.response.StreamRecentResponse
 import com.dazecake.autodroidx.api.vision.response.StreamSessionResponse
+import com.dazecake.autodroidx.api.vision.response.WaitPixelResponse
 
 /**
  * 视觉能力 API。
@@ -44,6 +46,9 @@ interface VisionApi {
 
     /** 在指定区域内查找目标颜色。 */
     fun findColor(request: FindColorRequest): FindColorResponse
+
+    /** 原子等待单点像素命中目标颜色。 */
+    fun waitPixel(request: WaitPixelRequest): WaitPixelResponse
 
     /** 启动持续帧流会话，可选 `intervalMs`。 */
     fun streamStart(request: StreamStartRequest): StreamSessionResponse

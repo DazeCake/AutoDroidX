@@ -5,6 +5,7 @@ import com.dazecake.autodroidx.api.vision.request.SamplePixelRequest
 import com.dazecake.autodroidx.api.vision.request.SampleRegionRequest
 import com.dazecake.autodroidx.api.vision.request.StreamRecentRequest
 import com.dazecake.autodroidx.api.vision.request.StreamStartRequest
+import com.dazecake.autodroidx.api.vision.request.WaitPixelRequest
 import com.dazecake.autodroidx.api.vision.response.DumpUiResponse
 import com.dazecake.autodroidx.api.vision.response.FindColorResponse
 import com.dazecake.autodroidx.api.vision.response.PixelSampleResponse
@@ -12,6 +13,7 @@ import com.dazecake.autodroidx.api.vision.response.RegionSampleResponse
 import com.dazecake.autodroidx.api.vision.response.ScreenshotResponse
 import com.dazecake.autodroidx.api.vision.response.StreamRecentResponse
 import com.dazecake.autodroidx.api.vision.response.StreamSessionResponse
+import com.dazecake.autodroidx.api.vision.response.WaitPixelResponse
 
 /**
  * 视觉 API 路由器。
@@ -32,6 +34,9 @@ internal class VisionApiRouter(
 
     fun findColor(request: FindColorRequest): FindColorResponse =
         route("find_color", { it.canFindColor() }) { it.findColor(request) }
+
+    fun waitPixel(request: WaitPixelRequest): WaitPixelResponse =
+        route("wait_pixel", { it.canWaitPixel() }) { it.waitPixel(request) }
 
     fun streamStart(request: StreamStartRequest): StreamSessionResponse =
         route("stream_start", { it.canStreamStart() }) { it.streamStart(request) }

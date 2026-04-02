@@ -69,6 +69,45 @@ class CommandDispatcher(
                 limit = command.limit,
             )
         )
+        is ScriptListCommand -> ScriptListResult(
+            AgentLauncher(adbClient).scriptList(resolveSerial(command.serial))
+        )
+        is ScriptRegisterCommand -> ScriptListResult(
+            AgentLauncher(adbClient).scriptRegister(
+                serial = resolveSerial(command.serial),
+                id = command.id,
+                entryPath = command.entryPath,
+                engine = command.engine,
+                autoStart = command.autoStart,
+            )
+        )
+        is ScriptUpdateCommand -> ScriptListResult(
+            AgentLauncher(adbClient).scriptUpdate(
+                serial = resolveSerial(command.serial),
+                id = command.id,
+                state = command.state,
+                detail = command.detail,
+            )
+        )
+        is PluginListCommand -> PluginListResult(
+            AgentLauncher(adbClient).pluginList(resolveSerial(command.serial))
+        )
+        is PluginRegisterCommand -> PluginListResult(
+            AgentLauncher(adbClient).pluginRegister(
+                serial = resolveSerial(command.serial),
+                id = command.id,
+                type = command.type,
+                capabilityMetadata = command.capabilityMetadata,
+            )
+        )
+        is PluginSetEnabledCommand -> PluginListResult(
+            AgentLauncher(adbClient).pluginSetEnabled(
+                serial = resolveSerial(command.serial),
+                id = command.id,
+                enabled = command.enabled,
+                detail = command.detail,
+            )
+        )
         is FindColorCommand -> ColorSearchResult(
             AgentLauncher(adbClient).findColor(
                 serial = resolveSerial(command.serial),
@@ -78,6 +117,18 @@ class CommandDispatcher(
                 y = command.y,
                 x2 = command.x2,
                 y2 = command.y2,
+            )
+        )
+        is WaitPixelCommand -> WaitPixelResult(
+            AgentLauncher(adbClient).waitPixel(
+                serial = resolveSerial(command.serial),
+                targetHex = command.text,
+                tolerance = command.tolerance,
+                x = command.x,
+                y = command.y,
+                timeoutMs = command.timeoutMs,
+                pollMs = command.intervalMs,
+                strategy = command.mode,
             )
         )
         is LaunchAppCommand -> AppControlResult(

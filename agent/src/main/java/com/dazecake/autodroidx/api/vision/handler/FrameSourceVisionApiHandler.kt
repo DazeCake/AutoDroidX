@@ -7,11 +7,13 @@ import com.dazecake.autodroidx.api.vision.mapper.toRegionSampleResponse
 import com.dazecake.autodroidx.api.vision.mapper.toScreenshotResponse
 import com.dazecake.autodroidx.api.vision.mapper.toStreamRecentResponse
 import com.dazecake.autodroidx.api.vision.mapper.toStreamSessionResponse
+import com.dazecake.autodroidx.api.vision.mapper.toWaitPixelResponse
 import com.dazecake.autodroidx.api.vision.request.FindColorRequest
 import com.dazecake.autodroidx.api.vision.request.SamplePixelRequest
 import com.dazecake.autodroidx.api.vision.request.SampleRegionRequest
 import com.dazecake.autodroidx.api.vision.request.StreamRecentRequest
 import com.dazecake.autodroidx.api.vision.request.StreamStartRequest
+import com.dazecake.autodroidx.api.vision.request.WaitPixelRequest
 import com.dazecake.autodroidx.api.vision.response.DumpUiResponse
 import com.dazecake.autodroidx.api.vision.response.FindColorResponse
 import com.dazecake.autodroidx.api.vision.response.PixelSampleResponse
@@ -19,6 +21,7 @@ import com.dazecake.autodroidx.api.vision.response.RegionSampleResponse
 import com.dazecake.autodroidx.api.vision.response.ScreenshotResponse
 import com.dazecake.autodroidx.api.vision.response.StreamRecentResponse
 import com.dazecake.autodroidx.api.vision.response.StreamSessionResponse
+import com.dazecake.autodroidx.api.vision.response.WaitPixelResponse
 import com.dazecake.autodroidx.runtime.vision.FrameAnalysisRuntime
 import com.dazecake.autodroidx.runtime.vision.VisionFrameCoordinator
 import com.dazecake.autodroidx.runtime.vision.parseHexColor
@@ -43,6 +46,7 @@ internal class FrameSourceVisionApiHandler(
     override fun canSamplePixel(): Boolean = canScreenshot()
     override fun canSampleRegion(): Boolean = canScreenshot()
     override fun canFindColor(): Boolean = canScreenshot()
+    override fun canWaitPixel(): Boolean = frameCoordinator.hasAtomicVisionProvider()
     override fun canStreamStart(): Boolean = frameCoordinator.hasStreamSource()
     override fun canStreamStatus(): Boolean = true
     override fun canStreamStop(): Boolean = true
@@ -150,6 +154,20 @@ internal class FrameSourceVisionApiHandler(
         } finally {
             frame.release()
         }
+    }
+
+    override fun waitPixel(request: WaitPixelRequest): WaitPixelResponse {
+        val target = parseHexColor(request.targetHex)
+        val result = frameCoordinator.waitPixelAtomicallyOrNull(
+            target = target,
+            tolerance = request.tolerance,
+            x = request.x,
+            y = request.y,
+            timeoutMs = request.timeoutMs,
+            pollMs = request.pollMs,
+            strategy = request.strategy,
+        ) ?: error("Atomic wait_pixel is unavailable")
+        return result.toWaitPixelResponse(target, request.tolerance)
     }
 
     override fun streamStart(request: StreamStartRequest): StreamSessionResponse =

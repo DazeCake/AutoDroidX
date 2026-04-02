@@ -19,10 +19,14 @@ import com.dazecake.autodroidx.server.command.LaunchAppCommand
 import com.dazecake.autodroidx.server.command.ListDevicesCommand
 import com.dazecake.autodroidx.server.command.SamplePixelCommand
 import com.dazecake.autodroidx.server.command.SampleRegionCommand
+import com.dazecake.autodroidx.server.command.WaitPixelCommand
 import com.dazecake.autodroidx.server.command.BackCommand
 import com.dazecake.autodroidx.server.command.HomeCommand
 import com.dazecake.autodroidx.server.command.ProbeAgentCommand
 import com.dazecake.autodroidx.server.command.RecentAppsCommand
+import com.dazecake.autodroidx.server.command.ScriptListCommand
+import com.dazecake.autodroidx.server.command.ScriptRegisterCommand
+import com.dazecake.autodroidx.server.command.ScriptUpdateCommand
 import com.dazecake.autodroidx.server.command.ScreenshotCommand
 import com.dazecake.autodroidx.server.command.SmokeLauncherCommand
 import com.dazecake.autodroidx.server.command.SmokeSettingsCommand
@@ -37,6 +41,9 @@ import com.dazecake.autodroidx.server.command.StreamStatusCommand
 import com.dazecake.autodroidx.server.command.StreamStopCommand
 import com.dazecake.autodroidx.server.command.TapUiResourceIdCommand
 import com.dazecake.autodroidx.server.command.TapUiTextCommand
+import com.dazecake.autodroidx.server.command.PluginListCommand
+import com.dazecake.autodroidx.server.command.PluginRegisterCommand
+import com.dazecake.autodroidx.server.command.PluginSetEnabledCommand
 import com.dazecake.autodroidx.server.command.WaitForActivityCommand
 import com.dazecake.autodroidx.server.command.WaitForForegroundAppCommand
 import com.dazecake.autodroidx.server.command.WaitForPackageGoneCommand
@@ -66,6 +73,18 @@ fun main(args: Array<String>) {
         ServerOptions.Command.SAMPLE_REGION -> dispatcher.execute(
             SampleRegionCommand(options.serial, options.x!!, options.y!!, options.x2!!, options.y2!!)
         )
+        ServerOptions.Command.WAIT_PIXEL -> dispatcher.execute(
+            WaitPixelCommand(
+                serial = options.serial,
+                text = options.text!!,
+                tolerance = options.tolerance ?: 18,
+                x = options.x!!,
+                y = options.y!!,
+                timeoutMs = options.timeoutMs,
+                intervalMs = options.intervalMs,
+                mode = options.mode,
+            )
+        )
         ServerOptions.Command.STREAM_START -> dispatcher.execute(
             StreamStartCommand(options.serial, options.intervalMs)
         )
@@ -77,6 +96,45 @@ fun main(args: Array<String>) {
         )
         ServerOptions.Command.STREAM_RECENT -> dispatcher.execute(
             StreamRecentCommand(options.serial, options.limit)
+        )
+        ServerOptions.Command.SCRIPT_LIST -> dispatcher.execute(
+            ScriptListCommand(options.serial)
+        )
+        ServerOptions.Command.SCRIPT_REGISTER -> dispatcher.execute(
+            ScriptRegisterCommand(
+                serial = options.serial,
+                id = options.id!!,
+                entryPath = options.entryPath!!,
+                engine = options.engine,
+                autoStart = options.enabled,
+            )
+        )
+        ServerOptions.Command.SCRIPT_UPDATE -> dispatcher.execute(
+            ScriptUpdateCommand(
+                serial = options.serial,
+                id = options.id!!,
+                state = options.state!!,
+                detail = options.detail,
+            )
+        )
+        ServerOptions.Command.PLUGIN_LIST -> dispatcher.execute(
+            PluginListCommand(options.serial)
+        )
+        ServerOptions.Command.PLUGIN_REGISTER -> dispatcher.execute(
+            PluginRegisterCommand(
+                serial = options.serial,
+                id = options.id!!,
+                type = options.type!!,
+                capabilityMetadata = options.capabilityMetadata,
+            )
+        )
+        ServerOptions.Command.PLUGIN_SET_ENABLED -> dispatcher.execute(
+            PluginSetEnabledCommand(
+                serial = options.serial,
+                id = options.id!!,
+                enabled = options.enabled ?: false,
+                detail = options.detail,
+            )
         )
         ServerOptions.Command.FIND_COLOR -> dispatcher.execute(
             FindColorCommand(
