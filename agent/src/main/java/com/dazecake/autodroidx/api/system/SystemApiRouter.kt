@@ -29,18 +29,24 @@ internal class SystemApiRouter(
         predicate: (SystemApiHandler) -> Boolean,
         block: (SystemApiHandler) -> T,
     ): T {
-        val candidates = registry.handlers.filter(predicate)
-        require(candidates.isNotEmpty()) { "No system provider available for $command" }
-
         var lastError: Throwable? = null
-        for (handler in candidates) {
+        var matchedHandler = false
+        for (handler in registry.handlers) {
+            val supported = runCatching { predicate(handler) }.getOrElse { error ->
+                lastError = error
+                false
+            }
+            if (!supported) {
+                continue
+            }
+            matchedHandler = true
             val result = runCatching { block(handler) }
             if (result.isSuccess) {
                 return result.getOrThrow()
             }
             lastError = result.exceptionOrNull()
         }
-
+        check(matchedHandler) { "No system provider available for $command" }
         throw (lastError ?: error("No system provider available for $command"))
     }
 }

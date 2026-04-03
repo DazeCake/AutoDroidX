@@ -6,18 +6,19 @@ import com.dazecake.autodroidx.runtime.accessibility.AccessibilityRuntimeState
 import com.dazecake.autodroidx.runtime.root.RootOperationResult
 import com.dazecake.autodroidx.runtime.root.RootRuntime
 import com.dazecake.autodroidx.runtime.root.RootRuntimeState
-import com.dazecake.autodroidx.runtime.shell.ShellFocusedComponentRuntime
 import com.dazecake.autodroidx.runtime.shell.FocusedComponent
 import com.dazecake.autodroidx.runtime.shell.ScreenshotMetadata
-import com.dazecake.autodroidx.runtime.vision.VisionFrameCoordinator
+import com.dazecake.autodroidx.runtime.shell.ShellFocusedComponentRuntime
+import com.dazecake.autodroidx.runtime.vision.CapturedFrame
 import com.dazecake.autodroidx.runtime.vision.FrameSource
 import com.dazecake.autodroidx.runtime.vision.FrameSourceDescriptor
+import com.dazecake.autodroidx.runtime.vision.VisionFrameCoordinator
 import com.dazecake.autodroidx.runtime.vision.snapshot.SnapshotFrameSourcePipeline
 import com.dazecake.autodroidx.runtime.vision.stream.StreamFrameSourcePipeline
 import com.dazecake.autodroidx.runtime.vision.stream.StreamSessionRuntime
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import com.dazecake.autodroidx.session.NoopPluginManager
+import com.dazecake.autodroidx.session.NoopScriptManager
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -30,6 +31,8 @@ class SystemApiRoutingTest {
             rootRuntime = disabledRootRuntime(),
             focusedComponentRuntime = FakeFocusedComponentRuntime(),
             frameCoordinator = fakeFrameCoordinator(),
+            scriptManager = NoopScriptManager,
+            pluginManager = NoopPluginManager,
             metadata = fakeMetadata(),
             pidProvider = { 1234 },
             elapsedRealtimeProvider = { 1000L },
@@ -37,16 +40,16 @@ class SystemApiRoutingTest {
         )
 
         val payload = api.health(27183)
-        val providers = payload["runtimeProviders"]?.jsonArray ?: error("Missing runtimeProviders")
+        val providers = payload.runtimeProviders
 
-        assertEquals("shell", payload["provider"]?.jsonPrimitive?.content)
+        assertEquals("shell", payload.provider)
         assertEquals(5, providers.size)
-        assertEquals("accessibility", providers[0].jsonObject["name"]?.jsonPrimitive?.content)
-        assertFalse(providers[0].jsonObject["enabled"]?.jsonPrimitive?.content.toBoolean())
-        assertEquals("shell_frame_source", providers[3].jsonObject["name"]?.jsonPrimitive?.content)
-        assertEquals("surface_control_frame_source", providers[4].jsonObject["name"]?.jsonPrimitive?.content)
-        assertEquals(true, providers[3].jsonObject["detail"]?.jsonPrimitive?.content?.startsWith("snapshot_mode:") == true)
-        assertEquals(true, providers[4].jsonObject["detail"]?.jsonPrimitive?.content?.startsWith("stream_mode:") == true)
+        assertEquals("accessibility", providers[0].name)
+        assertFalse(providers[0].enabled)
+        assertEquals("shell_frame_source", providers[3].name)
+        assertEquals("surface_control_frame_source", providers[4].name)
+        assertEquals(true, providers[3].detail?.startsWith("snapshot_mode:") == true)
+        assertEquals(true, providers[4].detail?.startsWith("stream_mode:") == true)
     }
 
     @Test
@@ -56,6 +59,8 @@ class SystemApiRoutingTest {
             rootRuntime = disabledRootRuntime(),
             focusedComponentRuntime = FakeFocusedComponentRuntime(),
             frameCoordinator = fakeFrameCoordinator(),
+            scriptManager = NoopScriptManager,
+            pluginManager = NoopPluginManager,
             metadata = fakeMetadata(),
             pidProvider = { 1234 },
             elapsedRealtimeProvider = { 1000L },
@@ -64,9 +69,9 @@ class SystemApiRoutingTest {
 
         val payload = api.currentActivity()
 
-        assertEquals("shell", payload["provider"]?.jsonPrimitive?.content)
-        assertEquals("com.example", payload["packageName"]?.jsonPrimitive?.content)
-        assertEquals("window", payload["source"]?.jsonPrimitive?.content)
+        assertEquals("shell", payload.provider)
+        assertEquals("com.example", payload.packageName)
+        assertEquals("window", payload.source)
     }
 
     private fun disabledAccessibilityRuntime(): AccessibilityRuntime = object : AccessibilityRuntime {
@@ -74,8 +79,9 @@ class SystemApiRoutingTest {
 
         override fun currentActivity(): FocusedComponent? = null
         override fun dumpUi(): String? = null
-        override fun tapUiText(text: String, index: Int): kotlinx.serialization.json.JsonObject? = null
-        override fun tapUiResourceId(resourceId: String, index: Int): kotlinx.serialization.json.JsonObject? = null
+        override fun inputTap(x: Int, y: Int): JsonObject? = null
+        override fun tapUiText(text: String, index: Int): JsonObject? = null
+        override fun tapUiResourceId(resourceId: String, index: Int): JsonObject? = null
     }
 
     private fun disabledRootRuntime(): RootRuntime = object : RootRuntime {
@@ -126,7 +132,7 @@ private fun fakeFrameCoordinator(): VisionFrameCoordinator = VisionFrameCoordina
                     priority = 100,
                 )
 
-                override fun captureFrame(): com.dazecake.autodroidx.runtime.vision.CapturedFrame? = null
+                override fun captureFrame(): CapturedFrame? = null
             },
         )
     ),
@@ -140,7 +146,7 @@ private fun fakeFrameCoordinator(): VisionFrameCoordinator = VisionFrameCoordina
                     priority = 300,
                 )
 
-                override fun captureFrame(): com.dazecake.autodroidx.runtime.vision.CapturedFrame? = null
+                override fun captureFrame(): CapturedFrame? = null
             },
         )
     ),

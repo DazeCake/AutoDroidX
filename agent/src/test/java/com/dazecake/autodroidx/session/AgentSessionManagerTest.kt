@@ -1,5 +1,8 @@
 package com.dazecake.autodroidx.session
 
+import com.dazecake.autodroidx.api.core.ApiMetadata
+import com.dazecake.autodroidx.api.core.DefaultApiRegistry
+import com.dazecake.autodroidx.api.operation.AbstractOperationApi
 import com.dazecake.autodroidx.api.operation.request.InputKeyeventRequest
 import com.dazecake.autodroidx.api.operation.request.InputSwipeRequest
 import com.dazecake.autodroidx.api.operation.request.InputTapRequest
@@ -15,13 +18,20 @@ import com.dazecake.autodroidx.api.operation.response.InputTextResponse
 import com.dazecake.autodroidx.api.operation.response.LaunchAppResponse
 import com.dazecake.autodroidx.api.operation.response.StopAppResponse
 import com.dazecake.autodroidx.api.operation.response.UiNodeActionResponse
+import com.dazecake.autodroidx.api.system.AbstractSystemApi
+import com.dazecake.autodroidx.api.system.request.BenchmarkColorReactionSnapshotRequest
+import com.dazecake.autodroidx.api.system.request.PrepareBenchmarkColorReactionRequest
+import com.dazecake.autodroidx.api.system.response.BenchmarkColorReactionSnapshotResponse
 import com.dazecake.autodroidx.api.system.response.FocusedComponentPayload
 import com.dazecake.autodroidx.api.system.response.HealthPayload
+import com.dazecake.autodroidx.api.system.response.PrepareBenchmarkColorReactionResponse
+import com.dazecake.autodroidx.api.vision.AbstractVisionApi
 import com.dazecake.autodroidx.api.vision.request.FindColorRequest
 import com.dazecake.autodroidx.api.vision.request.SamplePixelRequest
 import com.dazecake.autodroidx.api.vision.request.SampleRegionRequest
 import com.dazecake.autodroidx.api.vision.request.StreamRecentRequest
 import com.dazecake.autodroidx.api.vision.request.StreamStartRequest
+import com.dazecake.autodroidx.api.vision.request.WaitPixelRequest
 import com.dazecake.autodroidx.api.vision.response.DumpUiResponse
 import com.dazecake.autodroidx.api.vision.response.FindColorResponse
 import com.dazecake.autodroidx.api.vision.response.PixelSampleResponse
@@ -29,9 +39,7 @@ import com.dazecake.autodroidx.api.vision.response.RegionSampleResponse
 import com.dazecake.autodroidx.api.vision.response.ScreenshotResponse
 import com.dazecake.autodroidx.api.vision.response.StreamRecentResponse
 import com.dazecake.autodroidx.api.vision.response.StreamSessionResponse
-import com.dazecake.autodroidx.api.operation.OperationApi
-import com.dazecake.autodroidx.api.system.SystemApi
-import com.dazecake.autodroidx.api.vision.VisionApi
+import com.dazecake.autodroidx.api.vision.response.WaitPixelResponse
 import com.dazecake.autodroidx.runner.AgentRunner
 import com.dazecake.autodroidx.runner.benchmark.BenchmarkColorReactionRunner
 import com.dazecake.autodroidx.runtime.RuntimeMetadata
@@ -44,8 +52,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -155,40 +163,54 @@ class AgentSessionManagerTest {
         assertTrue(pluginManager.records.getValue("provider.demo").enabled)
     }
 
-    private fun fakeRunner(): AgentRunner = AgentRunner(
-        metadata = RuntimeMetadata(
-            applicationId = "com.test",
-            versionName = "1.0",
-            versionCode = 1,
-            buildType = "debug",
-            sdkInt = 34,
-            release = "14",
-            manufacturer = "test",
-            brand = "test",
-            model = "test",
-            primaryAbi = "arm64-v8a",
-            supportedAbis = listOf("arm64-v8a"),
-            capabilities = listOf("test"),
-        ),
-        port = 27183,
-        systemApi = fakeSystemApi(),
-        operationApi = fakeOperationApi(),
-        visionApi = fakeVisionApi(),
-        benchmarkColorReactionRunner = BenchmarkColorReactionRunner(
-            applicationId = "com.test",
-            systemApi = fakeSystemApi(),
-            operationApi = fakeOperationApi(),
-            visionApi = fakeVisionApi(),
-            frameCoordinator = VisionFrameCoordinator(
-                snapshotPipeline = SnapshotFrameSourcePipeline(emptyList()),
-                streamPipeline = StreamFrameSourcePipeline(emptyList()),
-                streamSessionRuntime = StreamSessionRuntime(StreamFrameSourcePipeline(emptyList())),
+    private fun fakeRunner(): AgentRunner {
+        val systemApi = FakeSystemApi()
+        val operationApi = FakeOperationApi()
+        val visionApi = FakeVisionApi()
+        val registry = DefaultApiRegistry().apply {
+            registerApi(systemApi)
+            registerApi(operationApi)
+            registerApi(visionApi)
+        }
+        return AgentRunner(
+            metadata = RuntimeMetadata(
+                applicationId = "com.test",
+                versionName = "1.0",
+                versionCode = 1,
+                buildType = "debug",
+                sdkInt = 34,
+                release = "14",
+                manufacturer = "test",
+                brand = "test",
+                model = "test",
+                primaryAbi = "arm64-v8a",
+                supportedAbis = listOf("arm64-v8a"),
+                capabilities = listOf("test"),
             ),
-        ),
-    )
+            port = 27183,
+            apiRegistry = registry,
+            benchmarkColorReactionRunner = BenchmarkColorReactionRunner(
+                applicationId = "com.test",
+                systemApi = systemApi,
+                operationApi = operationApi,
+                visionApi = visionApi,
+                frameCoordinator = VisionFrameCoordinator(
+                    snapshotPipeline = SnapshotFrameSourcePipeline(emptyList()),
+                    streamPipeline = StreamFrameSourcePipeline(emptyList()),
+                    streamSessionRuntime = StreamSessionRuntime(StreamFrameSourcePipeline(emptyList())),
+                ),
+            ),
+        )
+    }
 }
 
-private fun fakeSystemApi(): SystemApi = object : SystemApi {
+private class FakeSystemApi : AbstractSystemApi(
+    metadata = ApiMetadata(
+        id = "system",
+        version = "1.0.0-test",
+        command = "system",
+    )
+) {
     override fun health(port: Int): HealthPayload = HealthPayload(
         pid = 1,
         port = port,
@@ -209,9 +231,48 @@ private fun fakeSystemApi(): SystemApi = object : SystemApi {
 
     override fun foregroundApp(): FocusedComponentPayload =
         FocusedComponentPayload(provider = "test", source = "test")
+
+    override fun prepareBenchmarkColorReaction(request: PrepareBenchmarkColorReactionRequest): PrepareBenchmarkColorReactionResponse =
+        PrepareBenchmarkColorReactionResponse(runToken = 1L, applicationId = "com.test")
+
+    override fun benchmarkColorReactionSnapshot(request: BenchmarkColorReactionSnapshotRequest): BenchmarkColorReactionSnapshotResponse =
+        BenchmarkColorReactionSnapshotResponse(
+            runToken = request.runToken,
+            rounds = 1,
+            completedRounds = 0,
+            cycleId = 0,
+            state = "idle",
+            activityReady = false,
+            blockCenterX = 0,
+            blockCenterY = 0,
+            armedAtMs = 0L,
+            targetVisible = false,
+            targetVisibleCycleId = 0,
+            targetHex = "#000000",
+            targetVisibleAtMs = 0L,
+            targetClickedAtMs = 0L,
+            currentUiFps = 0,
+            averageUiFps = 0,
+            maxUiFps = 0,
+            frameSampleCount = 0L,
+            targetVisibleUiFps = 0,
+            lastCompletedCycleId = 0,
+            lastCompletedArmedAtMs = 0L,
+            lastCompletedVisibleAtMs = 0L,
+            lastCompletedClickedAtMs = 0L,
+            lastCompletedVisibleUiFps = 0,
+            lastCompletedClickedUiFps = 0,
+            lastLatencyMs = 0L,
+        )
 }
 
-private fun fakeOperationApi(): OperationApi = object : OperationApi {
+private class FakeOperationApi : AbstractOperationApi(
+    metadata = ApiMetadata(
+        id = "operation",
+        version = "1.0.0-test",
+        command = "operation",
+    )
+) {
     override fun inputTap(request: InputTapRequest): InputTapResponse =
         InputTapResponse(provider = "test", x = request.x, y = request.y)
 
@@ -256,7 +317,13 @@ private fun fakeOperationApi(): OperationApi = object : OperationApi {
         StopAppResponse(provider = "test", packageName = request.packageName)
 }
 
-private fun fakeVisionApi(): VisionApi = object : VisionApi {
+private class FakeVisionApi : AbstractVisionApi(
+    metadata = ApiMetadata(
+        id = "vision",
+        version = "1.0.0-test",
+        command = "vision",
+    )
+) {
     override fun dumpUi(): DumpUiResponse = DumpUiResponse(provider = "test", xml = "<hierarchy />", length = 13)
 
     override fun screenshot(): ScreenshotResponse =
@@ -306,6 +373,29 @@ private fun fakeVisionApi(): VisionApi = object : VisionApi {
             matched = false,
         )
 
+    override fun waitPixel(request: WaitPixelRequest): WaitPixelResponse =
+        WaitPixelResponse(
+            provider = "test",
+            frameSourceType = "snapshot",
+            format = "png",
+            bytes = 0,
+            targetHex = request.targetHex,
+            tolerance = request.tolerance,
+            matched = false,
+            sequence = 0L,
+            frameAcquireWaitMs = 0L,
+            frameAnalysisMs = 0L,
+            matchedFrameElapsedMs = 0L,
+            matchedFrameListenerElapsedMs = 0L,
+            matchedFrameSampledElapsedMs = 0L,
+            resultReturnedElapsedMs = 0L,
+            roiPreWaitMs = 0L,
+            roiSessionBuildMs = 0L,
+            roiSessionReused = false,
+            roiLastFrameIntervalMs = 0L,
+            roiAverageFrameIntervalMs = 0L,
+        )
+
     override fun streamStart(request: StreamStartRequest): StreamSessionResponse =
         StreamSessionResponse(false, request.intervalMs ?: 100, 0, 0, null, null, null, null, null, null, null, null)
 
@@ -316,7 +406,7 @@ private fun fakeVisionApi(): VisionApi = object : VisionApi {
         StreamSessionResponse(false, 100, 0, 0, null, null, null, null, null, null, null, null)
 
     override fun streamRecent(request: StreamRecentRequest): StreamRecentResponse =
-        StreamRecentResponse(running = false, requestedLimit = request.limit ?: 1, availableFrames = 0, frames = emptyList())
+        StreamRecentResponse(running = false, requestedLimit = request.limit, availableFrames = 0, frames = emptyList())
 }
 
 private class FakeScriptManager : ScriptManager {

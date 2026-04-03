@@ -1,5 +1,8 @@
 package com.dazecake.autodroidx.plugin
 
+import com.dazecake.autodroidx.api.core.DefaultApiRegistry
+import com.dazecake.autodroidx.api.core.MutableApiRegistry
+import com.dazecake.autodroidx.api.core.NoopApiRegistry
 import com.dazecake.autodroidx.runtime.RuntimeMetadata
 import com.dazecake.autodroidx.session.PluginManager
 import com.dazecake.autodroidx.session.SessionPluginDefinition
@@ -61,14 +64,14 @@ private enum class PluginServiceState {
 class DefaultPluginManager(
     definitions: List<PluginDefinition> = emptyList(),
     private val pluginLoader: JvmPluginLoader = JvmPluginLoader.default(),
+    private val apiRegistry: MutableApiRegistry = NoopApiRegistry,
     private val runtimeMetadata: RuntimeMetadata? = null,
     private val loggerFactory: (String) -> ADXLogger = ::DefaultADXLogger,
     private val clock: () -> Long = { System.currentTimeMillis() },
-) : PluginManager, PluginExtensionRegistry {
+) : PluginManager {
     private val records = LinkedHashMap<String, PluginRecord>()
     private val plugins = LinkedHashMap<String, LoadedPluginRuntime>()
     private var serviceState: PluginServiceState = PluginServiceState.NEW
-    private var hostServices: PluginHostServices? = null
 
     init {
         definitions.forEach(::register)
@@ -93,7 +96,9 @@ class DefaultPluginManager(
                 runPluginStage(pluginId, PluginLifecycleState.LOADED, false, "loaded") {
                     it.onLoad(contextFor(pluginId))
                 }
+                registerApiContributions(plugins.getValue(pluginId).plugin)
             }
+            (apiRegistry as? DefaultApiRegistry)?.freeze()
             orderedPluginIds.forEach { pluginId ->
                 runPluginStage(pluginId, PluginLifecycleState.ENABLED, true, "enabled") {
                     it.onEnable(contextFor(pluginId))
@@ -179,47 +184,6 @@ class DefaultPluginManager(
     }
 
     @Synchronized
-    /** 绑定暴露给 session 命令型插件的宿主服务。 */
-    fun bindHostServices(hostServices: PluginHostServices) {
-        this.hostServices = hostServices
-    }
-
-    @Synchronized
-    override fun operationHandlers(): List<com.dazecake.autodroidx.api.operation.OperationApiHandler> =
-        plugins.values.mapNotNull { runtime ->
-            (runtime.plugin as? OperationApiExtension)?.createOperationHandlers()
-        }.flatten()
-
-    @Synchronized
-    override fun visionHandlers(): List<com.dazecake.autodroidx.api.vision.VisionApiHandler> =
-        plugins.values.mapNotNull { runtime ->
-            (runtime.plugin as? VisionApiExtension)?.createVisionHandlers()
-        }.flatten()
-
-    @Synchronized
-    override fun systemHandlers(): List<com.dazecake.autodroidx.api.system.SystemApiHandler> =
-        plugins.values.mapNotNull { runtime ->
-            (runtime.plugin as? SystemApiExtension)?.createSystemHandlers()
-        }.flatten()
-
-    @Synchronized
-    /**
-     * 将未知 session 命令路由到第一个导出匹配
-     * [PluginSessionCommandHandler.commandName] 的插件 handler。
-     */
-    override fun handleSessionCommand(command: String, payload: kotlinx.serialization.json.JsonObject): String? {
-        val services = hostServices ?: return null
-        val handler = plugins.values
-            .asSequence()
-            .mapNotNull { runtime -> (runtime.plugin as? SessionCommandPlugin)?.createSessionCommandHandlers() }
-            .flatten()
-            .firstOrNull { it.commandName == command }
-            ?: return null
-        val response = handler.handle(payload, services)
-        return com.dazecake.autodroidx.runtime.AgentJsonProtocol.ok(command, response)
-    }
-
-    @Synchronized
     /** 停止服务，并按逆序对已启用插件调用 disable。 */
     fun stopService(reason: String = "shutdown") {
         if (serviceState == PluginServiceState.STOPPED) {
@@ -250,9 +214,8 @@ class DefaultPluginManager(
             dependencies = plugin.description.dependencies,
             info = plugin.description.info,
             capabilityMetadata = buildList {
-                if (plugin is OperationApiExtension) add("operation_api_extension")
-                if (plugin is VisionApiExtension) add("vision_api_extension")
-                if (plugin is SystemApiExtension) add("system_api_extension")
+                if (plugin is ApiRegistryExtensionPlugin) add("api_registry_extension")
+                if (plugin is ApiRegistryOverridePlugin) add("api_registry_override")
             },
         )
         records[definition.id] = PluginRecord(
@@ -268,6 +231,15 @@ class DefaultPluginManager(
             plugin = plugin,
             logger = loggerFactory(definition.id),
         )
+    }
+
+    private fun registerApiContributions(plugin: JvmPlugin) {
+        if (plugin is ApiRegistryExtensionPlugin) {
+            plugin.createApiExtensions().forEach(apiRegistry::registerExtension)
+        }
+        if (plugin is ApiRegistryOverridePlugin) {
+            plugin.createApiOverrides().forEach(apiRegistry::registerOverride)
+        }
     }
 
     private fun resolveLoadOrder(): List<String> {
@@ -341,6 +313,7 @@ class DefaultPluginManager(
             description = record.definition.toDescription(),
             runtimeMetadata = runtimeMetadata,
             logger = runtime.logger,
+            registry = apiRegistry,
         )
     }
 

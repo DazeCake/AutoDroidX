@@ -1,5 +1,8 @@
 package com.dazecake.autodroidx.api.operation
 
+import com.dazecake.autodroidx.api.core.Api
+import com.dazecake.autodroidx.api.core.ApiMetadata
+import com.dazecake.autodroidx.api.core.BaseApi
 import com.dazecake.autodroidx.api.operation.request.InputKeyeventRequest
 import com.dazecake.autodroidx.api.operation.request.InputSwipeRequest
 import com.dazecake.autodroidx.api.operation.request.InputTapRequest
@@ -27,7 +30,7 @@ import com.dazecake.autodroidx.api.operation.response.UiNodeActionResponse
  * - API 层返回明确的响应对象，协议序列化由边界层负责。
  * - API 只定义能力契约，不直接暴露 provider 选择逻辑。
  */
-interface OperationApi {
+interface OperationApi : Api {
     /** 执行点按操作。 */
     fun inputTap(request: InputTapRequest): InputTapResponse
 
@@ -52,3 +55,7 @@ interface OperationApi {
     /** 停止应用。 */
     fun stopApp(request: StopAppRequest): StopAppResponse
 }
+
+abstract class AbstractOperationApi(
+    metadata: ApiMetadata,
+) : BaseApi(metadata), OperationApi

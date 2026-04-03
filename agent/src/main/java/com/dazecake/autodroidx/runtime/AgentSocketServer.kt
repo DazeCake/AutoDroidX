@@ -1,9 +1,9 @@
 package com.dazecake.autodroidx.runtime
 
+import com.dazecake.autodroidx.api.core.DefaultApiRegistry
 import com.dazecake.autodroidx.api.operation.DefaultOperationApi
 import com.dazecake.autodroidx.api.system.DefaultSystemApi
 import com.dazecake.autodroidx.api.vision.DefaultVisionApi
-import com.dazecake.autodroidx.plugin.DefaultPluginHostServices
 import com.dazecake.autodroidx.plugin.DefaultPluginManager
 import com.dazecake.autodroidx.runner.AgentRunner
 import com.dazecake.autodroidx.runner.benchmark.BenchmarkColorReactionRunner
@@ -114,8 +114,11 @@ class AgentSocketServer(
             atomicVisionRuntime = atomicVisionRuntime,
         )
         val scriptManager = DefaultScriptManager()
-        val pluginManager = DefaultPluginManager(runtimeMetadata = metadata)
-        pluginManager.startService()
+        val apiRegistry = DefaultApiRegistry()
+        val pluginManager = DefaultPluginManager(
+            apiRegistry = apiRegistry,
+            runtimeMetadata = metadata,
+        )
         val systemApi = DefaultSystemApi(
             accessibilityRuntime = accessibilityRuntime,
             rootRuntime = rootRuntime,
@@ -124,36 +127,30 @@ class AgentSocketServer(
             scriptManager = scriptManager,
             pluginManager = pluginManager,
             metadata = metadata,
-            pluginExtensionRegistry = pluginManager,
+            apiRegistry = apiRegistry,
         )
         val operationApi = DefaultOperationApi(
             accessibilityRuntime = accessibilityRuntime,
             rootRuntime = rootRuntime,
             shellInputRuntime = ShellInputRuntime(shell),
             shellAppRuntime = ShellAppRuntime(shell),
-            pluginExtensionRegistry = pluginManager,
+            apiRegistry = apiRegistry,
         )
         val visionApi = DefaultVisionApi(
             frameCoordinator = frameCoordinator,
             accessibilityRuntime = accessibilityRuntime,
             shellUiRuntime = shellUiRuntime,
-            pluginExtensionRegistry = pluginManager,
+            apiRegistry = apiRegistry,
         )
-        pluginManager.bindHostServices(
-            DefaultPluginHostServices(
-                operationApi = operationApi,
-                visionApi = visionApi,
-                systemApi = systemApi,
-                runtimeMetadata = metadata,
-            )
-        )
+        apiRegistry.registerApi(operationApi)
+        apiRegistry.registerApi(visionApi)
+        apiRegistry.registerApi(systemApi)
+        pluginManager.startService()
         val sessionManager = AgentSessionManager(
             runner = AgentRunner(
                 metadata = metadata,
                 port = port,
-                systemApi = systemApi,
-                operationApi = operationApi,
-                visionApi = visionApi,
+                apiRegistry = apiRegistry,
                 benchmarkColorReactionRunner = BenchmarkColorReactionRunner(
                     applicationId = metadata.applicationId,
                     systemApi = systemApi,

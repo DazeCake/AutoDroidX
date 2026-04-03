@@ -245,10 +245,8 @@ private class DelegatingJvmPlugin(
     private val delegate: JvmPlugin,
     override val description: PluginDescription,
 ) : JvmPlugin,
-    OperationApiExtension,
-    VisionApiExtension,
-    SystemApiExtension,
-    SessionCommandPlugin {
+    ApiRegistryExtensionPlugin,
+    ApiRegistryOverridePlugin {
     override val pluginType: PluginType = delegate.pluginType
 
     override fun onInit(context: JvmPluginContext) = delegate.onInit(context.copy(description = description))
@@ -259,15 +257,9 @@ private class DelegatingJvmPlugin(
 
     override fun onDisable(context: JvmPluginContext) = delegate.onDisable(context.copy(description = description))
 
-    override fun createOperationHandlers(): List<com.dazecake.autodroidx.api.operation.OperationApiHandler> =
-        (delegate as? OperationApiExtension)?.createOperationHandlers().orEmpty()
+    override fun createApiExtensions(): List<com.dazecake.autodroidx.api.core.ApiExtension> =
+        (delegate as? ApiRegistryExtensionPlugin)?.createApiExtensions().orEmpty()
 
-    override fun createVisionHandlers(): List<com.dazecake.autodroidx.api.vision.VisionApiHandler> =
-        (delegate as? VisionApiExtension)?.createVisionHandlers().orEmpty()
-
-    override fun createSystemHandlers(): List<com.dazecake.autodroidx.api.system.SystemApiHandler> =
-        (delegate as? SystemApiExtension)?.createSystemHandlers().orEmpty()
-
-    override fun createSessionCommandHandlers(): List<PluginSessionCommandHandler> =
-        (delegate as? SessionCommandPlugin)?.createSessionCommandHandlers().orEmpty()
+    override fun createApiOverrides(): List<com.dazecake.autodroidx.api.core.ApiOverride<*>> =
+        (delegate as? ApiRegistryOverridePlugin)?.createApiOverrides().orEmpty()
 }

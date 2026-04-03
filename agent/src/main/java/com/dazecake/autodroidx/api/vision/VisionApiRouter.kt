@@ -55,17 +55,24 @@ internal class VisionApiRouter(
         predicate: (VisionApiHandler) -> Boolean,
         block: (VisionApiHandler) -> T,
     ): T {
-        val candidates = registry.handlers.filter(predicate)
-        require(candidates.isNotEmpty()) { "No vision provider available for $command" }
-
         var lastError: Throwable? = null
-        for (handler in candidates) {
+        var matchedHandler = false
+        for (handler in registry.handlers) {
+            val supported = runCatching { predicate(handler) }.getOrElse { error ->
+                lastError = error
+                false
+            }
+            if (!supported) {
+                continue
+            }
+            matchedHandler = true
             val result = runCatching { block(handler) }
             if (result.isSuccess) {
                 return result.getOrThrow()
             }
             lastError = result.exceptionOrNull()
         }
+        check(matchedHandler) { "No vision provider available for $command" }
         throw (lastError ?: error("No vision provider available for $command"))
     }
 }

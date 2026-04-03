@@ -1,5 +1,8 @@
 package com.dazecake.autodroidx.api.vision
 
+import com.dazecake.autodroidx.api.core.Api
+import com.dazecake.autodroidx.api.core.ApiMetadata
+import com.dazecake.autodroidx.api.core.BaseApi
 import com.dazecake.autodroidx.api.vision.request.FindColorRequest
 import com.dazecake.autodroidx.api.vision.request.SamplePixelRequest
 import com.dazecake.autodroidx.api.vision.request.SampleRegionRequest
@@ -31,7 +34,7 @@ import com.dazecake.autodroidx.api.vision.response.WaitPixelResponse
  * - 分析优先消费 agent 端内存帧，避免让 server 承担图像处理职责。
  * - 当高性能流不可用时，允许自动回退到稳定的单帧模式。
  */
-interface VisionApi {
+interface VisionApi : Api {
     /** 导出当前 UI 结构快照，优先使用无障碍，必要时回退到 shell dump。 */
     fun dumpUi(): DumpUiResponse
 
@@ -62,3 +65,7 @@ interface VisionApi {
     /** 读取最近缓冲的帧元数据，可选 `limit`。 */
     fun streamRecent(request: StreamRecentRequest): StreamRecentResponse
 }
+
+abstract class AbstractVisionApi(
+    metadata: ApiMetadata,
+) : BaseApi(metadata), VisionApi

@@ -1,34 +1,23 @@
 package com.dazecake.autodroidx.plugin
 
-import com.dazecake.autodroidx.api.operation.OperationApiHandler
-import com.dazecake.autodroidx.api.system.SystemApiHandler
-import com.dazecake.autodroidx.api.vision.VisionApiHandler
+import com.dazecake.autodroidx.api.core.ApiExtension
+import com.dazecake.autodroidx.api.core.ApiOverride
 
-/** 为公共 `operation` API 域扩展额外 handler。 */
-interface OperationApiExtension : JvmPlugin {
-    fun createOperationHandlers(): List<OperationApiHandler> = emptyList()
+/**
+ * 新式 API 扩展插件接口。
+ *
+ * 插件可通过它向 [com.dazecake.autodroidx.api.core.ApiRegistry] 注册
+ * API extension，而不再只局限于旧式 handler 扩展接口。
+ */
+interface ApiRegistryExtensionPlugin : JvmPlugin {
+    fun createApiExtensions(): List<ApiExtension> = emptyList()
 }
 
-/** 为公共 `vision` API 域扩展额外 handler。 */
-interface VisionApiExtension : JvmPlugin {
-    fun createVisionHandlers(): List<VisionApiHandler> = emptyList()
-}
-
-/** 为公共 `system` API 域扩展额外 handler。 */
-interface SystemApiExtension : JvmPlugin {
-    fun createSystemHandlers(): List<SystemApiHandler> = emptyList()
-}
-
-/** 聚合所有已启用插件导出的 API handler。 */
-interface PluginExtensionRegistry {
-    fun operationHandlers(): List<OperationApiHandler>
-    fun visionHandlers(): List<VisionApiHandler>
-    fun systemHandlers(): List<SystemApiHandler>
-}
-
-/** 当运行时未接入插件支持时使用的空注册表实现。 */
-data object NoopPluginExtensionRegistry : PluginExtensionRegistry {
-    override fun operationHandlers(): List<OperationApiHandler> = emptyList()
-    override fun visionHandlers(): List<VisionApiHandler> = emptyList()
-    override fun systemHandlers(): List<SystemApiHandler> = emptyList()
+/**
+ * 新式 API override 插件接口。
+ *
+ * 插件可通过它包装并重载现有正式 API 的实现。
+ */
+interface ApiRegistryOverridePlugin : JvmPlugin {
+    fun createApiOverrides(): List<ApiOverride<*>> = emptyList()
 }

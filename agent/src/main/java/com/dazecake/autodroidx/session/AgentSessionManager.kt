@@ -111,9 +111,7 @@ internal class AgentSessionManager(
                 ).toSessionResponse("plugin_set_enabled")
             )
             null -> SessionHandleResult(response = AgentJsonProtocol.error(null, "invalid-request"))
-            else -> pluginManager.handleSessionCommand(command, payload)?.let { pluginResponse ->
-                SessionHandleResult(response = pluginResponse)
-            } ?: SessionHandleResult(response = runner.run(command, payload))
+            else -> SessionHandleResult(response = runner.run(command, payload))
         }
     }
 }
@@ -174,7 +172,6 @@ interface PluginManager {
     fun setEnabled(pluginId: String, enabled: Boolean, detail: String? = null): SessionPluginRecord
     fun snapshot(): List<SessionPluginRecord>
     fun runtimeStates(): List<SessionRuntimeState>
-    fun handleSessionCommand(command: String, payload: JsonObject): String? = null
     fun onSessionShutdown()
 }
 

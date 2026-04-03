@@ -48,12 +48,13 @@ AutoDroidX 当前插件系统的核心定位如下：
 
 当前已提供的主要扩展面如下：
 
-- `OperationApiExtension`
-- `VisionApiExtension`
-- `SystemApiExtension`
-- `SessionCommandPlugin`
+- `ApiRegistryExtensionPlugin`
+- `ApiRegistryOverridePlugin`
 
-其中前三类用于扩展 AutoDroidX 现有公共 API 能力；`SessionCommandPlugin` 用于给 session 命令层增加新的命令入口。
+其中：
+
+- `ApiRegistryExtensionPlugin` 用于向 `ApiRegistry` 注册扩展能力
+- `ApiRegistryOverridePlugin` 用于包装并重载现有 API 实现
 
 建议优先原则：
 
@@ -89,13 +90,14 @@ AutoDroidX 当前插件系统的核心定位如下：
 
 - 读取配置
 - 建立与插件自身逻辑相关的状态
+- 注册 API、API extension 或 API override
 - 不建议在这里执行重型业务逻辑
 
 `onEnable`
 
-- 注册 handler
 - 输出启动日志
 - 进入可服务状态
+- 读取并调用正式 API
 
 `onDisable`
 
@@ -109,6 +111,8 @@ AutoDroidX 当前插件系统的核心定位如下：
 - 插件管理器停止时统一调用 `onDisable`
 - 当前不支持在运行中动态安装、卸载、重载插件
 - 生命周期中抛出的异常会导致插件进入失败状态
+- API 结构的注册窗口应收敛在 `onLoad` 阶段
+- 从 `onEnable` 开始，插件应只读并调用 API，而不再修改 API 结构
 
 ## 插件描述信息
 
@@ -295,19 +299,26 @@ public final class HelloJavaPlugin extends AbstractJvmPlugin implements JavaPlug
 - `VisionApi`
 - `SystemApi`
 
-对应的扩展接口为：
+推荐的扩展方式为：
 
-- `OperationApiExtension`
-- `VisionApiExtension`
-- `SystemApiExtension`
+- `ApiRegistryExtensionPlugin`
+- `ApiRegistryOverridePlugin`
 
-这类插件负责返回对应的 handler 列表，由插件管理器统一注册到 API 路由链中。
+插件在 `onLoad` 阶段通过 `JvmPluginContext.registry` 或上述接口向
+`ApiRegistry` 注册能力。
+
+新式模型下，插件可以做三件事：
+
+- 获取现有正式 API
+- 注册新的 API
+- 注册 API extension / API override
 
 适用场景：
 
 - 新增一种点击或输入实现
 - 新增一种图像识别或观测实现
 - 新增一种系统级能力
+- 包装并重载现有 API 的实现策略
 
 不适用场景：
 
@@ -315,48 +326,47 @@ public final class HelloJavaPlugin extends AbstractJvmPlugin implements JavaPlug
 
 如果只是业务编排，通常不需要扩展公共 API。
 
-## 暴露 Session 命令
+### 通过 `JvmPluginContext.registry` 直接获取 API
 
-如果插件需要被 session 命令直接调用，可以实现 `SessionCommandPlugin`。
-
-这适合以下场景：
-
-- 提供一个完整业务命令
-- 让外部通过 agent session 直接触发插件能力
-
-示例结构：
+插件上下文当前已注入 `registry`，因此插件可直接获取正式 API：
 
 ```kotlin
-object DemoCommandPlugin : AbstractJvmPlugin(
-    pluginType = PluginType.API_EXTENSION,
-    description = PluginDescription(
-        id = "com.example.command",
-        version = "1.0.0",
-    ),
-), KotlinPlugin, SessionCommandPlugin {
-    override fun createSessionCommandHandlers(): List<PluginSessionCommandHandler> =
-        listOf(DemoCommandHandler())
+override fun onPluginEnable() {
+    val visionApi = context.registry.getApi<VisionApi>()
+    val systemApi = context.registry.getApi<SystemApi>()
+    logger.info("foreground=${systemApi.foregroundApp().packageName}")
 }
 ```
 
-命令 handler 会收到：
+### 注册 API extension
 
-- 原始 `JsonObject` payload
-- `PluginHostServices`
+```kotlin
+object DemoExtensionPlugin : AbstractJvmPlugin(
+    pluginType = PluginType.API_EXTENSION,
+    description = PluginDescription(
+        id = "com.example.extension",
+        version = "1.0.0",
+    ),
+), KotlinPlugin, ApiRegistryExtensionPlugin {
+    override fun createApiExtensions(): List<ApiExtension> =
+        listOf(MyVisionExtension())
+}
+```
 
-`PluginHostServices` 当前提供：
+### 注册 API override
 
-- `operationApi`
-- `visionApi`
-- `systemApi`
-- `runtimeMetadata`
-- `monotonicNowMs()`
-
-设计建议：
-
-- 插件通过 `PluginHostServices` 调用 `agent` 的公共 API
-- 不要在插件中直接依赖内部 runtime 实现
-- 能上浮到通用 API 的能力，应优先上浮，而不是长期停留在专用命令里
+```kotlin
+object DemoOverridePlugin : AbstractJvmPlugin(
+    pluginType = PluginType.API_EXTENSION,
+    description = PluginDescription(
+        id = "com.example.override",
+        version = "1.0.0",
+    ),
+), KotlinPlugin, ApiRegistryOverridePlugin {
+    override fun createApiOverrides(): List<ApiOverride<*>> =
+        listOf(RoiWaitPixelOverride())
+}
+```
 
 ## `ADXLogger` 与运行上下文
 
@@ -369,6 +379,7 @@ object DemoCommandPlugin : AbstractJvmPlugin(
 - `description`
 - `runtimeMetadata`
 - `logger`
+- `registry`
 
 ### `ADXLogger`
 

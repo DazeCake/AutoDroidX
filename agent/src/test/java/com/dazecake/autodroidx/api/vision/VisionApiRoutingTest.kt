@@ -1,5 +1,9 @@
 package com.dazecake.autodroidx.api.vision
 
+import com.dazecake.autodroidx.api.vision.handler.FrameSourceVisionApiHandler
+import com.dazecake.autodroidx.api.vision.request.FindColorRequest
+import com.dazecake.autodroidx.api.vision.request.SamplePixelRequest
+import com.dazecake.autodroidx.api.vision.request.StreamStartRequest
 import com.dazecake.autodroidx.runtime.accessibility.AccessibilityRuntime
 import com.dazecake.autodroidx.runtime.accessibility.AccessibilityRuntimeState
 import com.dazecake.autodroidx.runtime.root.RootOperationResult
@@ -16,16 +20,13 @@ import com.dazecake.autodroidx.runtime.vision.PixelSample
 import com.dazecake.autodroidx.runtime.vision.RegionBounds
 import com.dazecake.autodroidx.runtime.vision.RegionSample
 import com.dazecake.autodroidx.runtime.vision.RgbColor
-import com.dazecake.autodroidx.runtime.vision.SurfaceControlFrameSourceRuntime
 import com.dazecake.autodroidx.runtime.vision.SurfaceControlCaptureBridge
+import com.dazecake.autodroidx.runtime.vision.SurfaceControlFrameSourceRuntime
 import com.dazecake.autodroidx.runtime.vision.VisionFrameCoordinator
 import com.dazecake.autodroidx.runtime.vision.snapshot.SnapshotFrameSourcePipeline
 import com.dazecake.autodroidx.runtime.vision.stream.StreamFrameSourcePipeline
 import com.dazecake.autodroidx.runtime.vision.stream.StreamSessionRuntime
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,9 +79,9 @@ class VisionApiRoutingTest {
 
         val payload = api.screenshot()
 
-        assertEquals("root", payload["provider"]?.jsonPrimitive?.content)
-        assertEquals("root_screencap", payload["frameSourceType"]?.jsonPrimitive?.content)
-        assertEquals("/data/local/tmp/root-shot.png", payload["remotePath"]?.jsonPrimitive?.content)
+        assertEquals("root", payload.provider)
+        assertEquals("root_screencap", payload.frameSourceType)
+        assertEquals("/data/local/tmp/root-shot.png", payload.remotePath)
     }
 
     @Test
@@ -116,9 +117,9 @@ class VisionApiRoutingTest {
 
         val payload = api.screenshot()
 
-        assertEquals("shell", payload["provider"]?.jsonPrimitive?.content)
-        assertEquals("shell_screencap", payload["frameSourceType"]?.jsonPrimitive?.content)
-        assertEquals("/data/local/tmp/shell-shot.png", payload["remotePath"]?.jsonPrimitive?.content)
+        assertEquals("shell", payload.provider)
+        assertEquals("shell_screencap", payload.frameSourceType)
+        assertEquals("/data/local/tmp/shell-shot.png", payload.remotePath)
     }
 
     @Test
@@ -153,10 +154,10 @@ class VisionApiRoutingTest {
 
         assertEquals("surface_control_frame_source", state.providerName)
         assertEquals(true, state.enabled)
-        assertEquals(
-            "reflection_capture_ready;sdk=34;surfaceControl=true;screenCapture=false;displayControl=false;surfaceFlinger=true;cmdDisplay=true;root=false",
-            state.detail,
-        )
+        assertTrue(state.detail?.startsWith("reflection_capture_ready;sdk=34") == true)
+        assertTrue(state.detail?.contains(";surfaceControl=true;screenCapture=false;displayControl=false") == true)
+        assertTrue(state.detail?.contains(";surfaceFlinger=true;cmdDisplay=true;root=false") == true)
+        assertTrue(state.detail?.contains(";bitmapStrategies=") == true)
     }
 
     @Test
@@ -166,17 +167,12 @@ class VisionApiRoutingTest {
             frameAnalysisRuntime = FakeFrameAnalysisRuntime(),
         )
 
-        val payload = handler.samplePixel(
-            buildJsonObject {
-                put("x", 120)
-                put("y", 568)
-            }
-        )
+        val payload = handler.samplePixel(SamplePixelRequest(x = 120, y = 568))
 
-        assertEquals("root", payload["provider"]?.jsonPrimitive?.content)
-        assertEquals("120", payload["x"]?.jsonPrimitive?.content)
-        assertEquals("568", payload["y"]?.jsonPrimitive?.content)
-        assertEquals("#D64B3B", payload["hex"]?.jsonPrimitive?.content)
+        assertEquals("root", payload.provider)
+        assertEquals(120, payload.x)
+        assertEquals(568, payload.y)
+        assertEquals("#D64B3B", payload.hex)
     }
 
     @Test
@@ -187,16 +183,16 @@ class VisionApiRoutingTest {
         )
 
         val payload = handler.findColor(
-            buildJsonObject {
-                put("targetHex", "#D64B3B")
-                put("tolerance", 18)
-            }
+            FindColorRequest(
+                targetHex = "#D64B3B",
+                tolerance = 18,
+            )
         )
 
-        assertEquals("true", payload["matched"]?.jsonPrimitive?.content)
-        assertEquals("21", payload["x"]?.jsonPrimitive?.content)
-        assertEquals("559", payload["y"]?.jsonPrimitive?.content)
-        assertEquals("#D64B3B", payload["hex"]?.jsonPrimitive?.content)
+        assertEquals(true, payload.matched)
+        assertEquals(21, payload.x)
+        assertEquals(559, payload.y)
+        assertEquals("#D64B3B", payload.hex)
     }
 
     @Test
@@ -225,22 +221,19 @@ class VisionApiRoutingTest {
             frameAnalysisRuntime = FakeFrameAnalysisRuntime(),
         )
 
-        val payload = handler.streamStart(
-            buildJsonObject {
-                put("intervalMs", 16)
-            }
-        )
+        val payload = handler.streamStart(StreamStartRequest(intervalMs = 16))
 
         Thread.sleep(30)
         handler.streamStop()
-        assertEquals("true", payload["running"]?.jsonPrimitive?.content)
-        assertTrue((payload["intervalMs"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0) >= 16)
+        assertEquals(true, payload.running)
+        assertTrue(payload.intervalMs >= 16)
     }
 
     private fun disabledAccessibilityRuntime(): AccessibilityRuntime = object : AccessibilityRuntime {
         override fun state(): AccessibilityRuntimeState = AccessibilityRuntimeState(false, "accessibility", "disabled_for_test")
         override fun currentActivity(): com.dazecake.autodroidx.runtime.shell.FocusedComponent? = null
         override fun dumpUi(): String? = null
+        override fun inputTap(x: Int, y: Int): JsonObject? = null
         override fun tapUiText(text: String, index: Int): JsonObject? = null
         override fun tapUiResourceId(resourceId: String, index: Int): JsonObject? = null
     }
@@ -248,15 +241,6 @@ class VisionApiRoutingTest {
     private fun disabledRootRuntime(): RootRuntime = object : RootRuntime {
         override fun state(): RootRuntimeState = RootRuntimeState(false, "root", "disabled_for_test")
         override fun screenshot(): ScreenshotMetadata? = null
-        override fun inputTap(x: Int, y: Int): RootOperationResult? = null
-        override fun inputSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Int?): RootOperationResult? = null
-        override fun inputText(text: String): RootOperationResult? = null
-        override fun inputKeyevent(keyevent: String): RootOperationResult? = null
-    }
-
-    private fun enabledRootRuntime(metadata: ScreenshotMetadata): RootRuntime = object : RootRuntime {
-        override fun state(): RootRuntimeState = RootRuntimeState(true, "root", "root_available")
-        override fun screenshot(): ScreenshotMetadata = metadata
         override fun inputTap(x: Int, y: Int): RootOperationResult? = null
         override fun inputSwipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Int?): RootOperationResult? = null
         override fun inputText(text: String): RootOperationResult? = null

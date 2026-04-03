@@ -1,5 +1,7 @@
 package com.dazecake.autodroidx.plugin
 
+import com.dazecake.autodroidx.api.core.MutableApiRegistry
+import com.dazecake.autodroidx.api.core.NoopApiRegistry
 import com.dazecake.autodroidx.runtime.RuntimeMetadata
 
 /**
@@ -50,6 +52,7 @@ data class JvmPluginContext(
     val description: PluginDescription,
     val runtimeMetadata: RuntimeMetadata? = null,
     val logger: ADXLogger,
+    val registry: MutableApiRegistry = NoopApiRegistry,
 )
 
 /**

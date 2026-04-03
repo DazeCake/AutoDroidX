@@ -47,18 +47,24 @@ import com.dazecake.autodroidx.api.operation.response.UiNodeActionResponse
         predicate: (OperationApiHandler) -> Boolean,
         block: (OperationApiHandler) -> T,
     ): T {
-        val candidates = handlers.filter(predicate)
-        require(candidates.isNotEmpty()) { "No operation provider available for $command" }
-
         var lastError: Throwable? = null
-        for (handler in candidates) {
+        var matchedHandler = false
+        for (handler in handlers) {
+            val supported = runCatching { predicate(handler) }.getOrElse { error ->
+                lastError = error
+                false
+            }
+            if (!supported) {
+                continue
+            }
+            matchedHandler = true
             val result = runCatching { block(handler) }
             if (result.isSuccess) {
                 return result.getOrThrow()
             }
             lastError = result.exceptionOrNull()
         }
-
+        check(matchedHandler) { "No operation provider available for $command" }
         throw (lastError ?: error("No operation provider available for $command"))
     }
 

@@ -6,6 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DefaultPluginManagerTest {
+    private val testClassLoader: ClassLoader
+        get() = checkNotNull(javaClass.classLoader)
+
     @Test
     fun `start service initializes loads and enables plugins in dependency order`() {
         LifecycleProbe.events.clear()
@@ -14,8 +17,8 @@ class DefaultPluginManagerTest {
                 locators = listOf(
                     StaticPluginLocator(
                         listOf(
-                            PluginLoadCandidate(TestDependencyPlugin::class.java.name, javaClass.classLoader),
-                            PluginLoadCandidate(TestFeaturePlugin::class.java.name, javaClass.classLoader),
+                            PluginLoadCandidate(TestDependencyPlugin::class.java.name, testClassLoader),
+                            PluginLoadCandidate(TestFeaturePlugin::class.java.name, testClassLoader),
                         )
                     )
                 )
@@ -49,8 +52,8 @@ class DefaultPluginManagerTest {
                 locators = listOf(
                     StaticPluginLocator(
                         listOf(
-                            PluginLoadCandidate(TestDependencyPlugin::class.java.name, javaClass.classLoader),
-                            PluginLoadCandidate(TestFeaturePlugin::class.java.name, javaClass.classLoader),
+                            PluginLoadCandidate(TestDependencyPlugin::class.java.name, testClassLoader),
+                            PluginLoadCandidate(TestFeaturePlugin::class.java.name, testClassLoader),
                         )
                     )
                 )
@@ -73,7 +76,7 @@ class DefaultPluginManagerTest {
             pluginLoader = JvmPluginLoader(
                 locators = listOf(
                     StaticPluginLocator(
-                        listOf(PluginLoadCandidate(TestDependencyPlugin::class.java.name, javaClass.classLoader))
+                        listOf(PluginLoadCandidate(TestDependencyPlugin::class.java.name, testClassLoader))
                     )
                 )
             ),
@@ -83,10 +86,11 @@ class DefaultPluginManagerTest {
         manager.startService()
 
         val runtimeState = manager.runtimeStates().single()
+        val detail = checkNotNull(runtimeState.detail)
         assertEquals("plugin_manager", runtimeState.name)
         assertTrue(runtimeState.enabled)
-        assertTrue(runtimeState.detail!!.contains("serviceState=running"))
-        assertTrue(runtimeState.detail!!.contains("enabled=1"))
+        assertTrue(detail.contains("serviceState=running"))
+        assertTrue(detail.contains("enabled=1"))
     }
 
     @Test
@@ -102,7 +106,7 @@ class DefaultPluginManagerTest {
         }.exceptionOrNull()
 
         checkNotNull(error)
-        assertTrue(error.message!!.contains("hot load/hot unload"))
+        assertTrue(checkNotNull(error.message).contains("hot load/hot unload"))
     }
 }
 

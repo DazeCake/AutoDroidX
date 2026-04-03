@@ -1,5 +1,7 @@
 package com.dazecake.autodroidx.runner
 
+import com.dazecake.autodroidx.api.core.ApiRegistry
+import com.dazecake.autodroidx.api.core.getApi
 import com.dazecake.autodroidx.api.common.decodePayload
 import com.dazecake.autodroidx.api.common.toJsonObject
 import com.dazecake.autodroidx.api.operation.OperationApi
@@ -31,11 +33,18 @@ import kotlinx.serialization.json.JsonObject
 internal class AgentRunner(
     private val metadata: RuntimeMetadata,
     private val port: Int,
-    private val systemApi: SystemApi,
-    private val operationApi: OperationApi,
-    private val visionApi: VisionApi,
+    private val apiRegistry: ApiRegistry,
     private val benchmarkColorReactionRunner: BenchmarkColorReactionRunner,
 ) {
+    private val systemApi: SystemApi
+        get() = apiRegistry.getApi()
+
+    private val operationApi: OperationApi
+        get() = apiRegistry.getApi()
+
+    private val visionApi: VisionApi
+        get() = apiRegistry.getApi()
+
     fun run(command: String, payload: JsonObject): String = when (command) {
         "device_info", "device-info" -> CommandResultFrame(
             command = AgentCommand.DEVICE_INFO,
