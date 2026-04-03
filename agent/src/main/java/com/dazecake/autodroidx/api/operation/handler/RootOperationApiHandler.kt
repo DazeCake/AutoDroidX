@@ -16,6 +16,7 @@ import com.dazecake.autodroidx.api.operation.response.InputTextResponse
 import com.dazecake.autodroidx.api.operation.response.LaunchAppResponse
 import com.dazecake.autodroidx.api.operation.response.StopAppResponse
 import com.dazecake.autodroidx.api.operation.response.UiNodeActionResponse
+import com.dazecake.autodroidx.runtime.RoutingPolicy
 import com.dazecake.autodroidx.runtime.root.RootRuntime
 
 /** root provider，负责高权限输入路径。 */
@@ -34,8 +35,15 @@ internal class RootOperationApiHandler(
     override fun canStopApp(): Boolean = false
 
     override fun inputTap(request: InputTapRequest): InputTapResponse {
-        val result = rootRuntime.inputTap(request.x, request.y, request.provider)
-            ?: error("Root tap returned empty result")
+        val preferredProvider = request.provider ?: RoutingPolicy.RootTapProviderOrder.PERFORMANCE_DESCENDING.firstOrNull()
+        val result = runCatching {
+            rootRuntime.inputTap(request.x, request.y, preferredProvider)
+        }.recoverCatching {
+            if (request.provider != null) {
+                throw it
+            }
+            rootRuntime.inputTap(request.x, request.y, null)
+        }.getOrThrow() ?: error("Root tap returned empty result")
         return InputTapResponse(
             provider = result.providerName,
             x = request.x,

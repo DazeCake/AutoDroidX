@@ -16,6 +16,7 @@ object RoutingPolicy {
 
     object RootTapProviderOrder {
         val PERFORMANCE_DESCENDING: List<String> = listOf(
+            "root_uinput_direct",
             "root_evdev_direct",
             "root_uinput_direct_async",
             "root_bridge_async",

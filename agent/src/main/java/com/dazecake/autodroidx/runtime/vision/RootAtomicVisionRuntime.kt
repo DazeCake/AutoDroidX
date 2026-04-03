@@ -82,8 +82,13 @@ class RootAtomicVisionRuntime(
         if (!ensureBridgeReady()) {
             return null
         }
-        val result = runCatching { bridgeClient.waitPixel(target, tolerance, x, y, timeoutMs, pollMs) }.getOrElse { error ->
-            Log.w("atomic wait_pixel failed target=${target.toHex()} x=$x y=$y timeoutMs=$timeoutMs error=${error.message}")
+        val normalizedStrategy = normalizeAtomicWaitStrategy(strategy)
+        val result = runCatching {
+            bridgeClient.waitPixel(target, tolerance, x, y, timeoutMs, pollMs, normalizedStrategy)
+        }.getOrElse { error ->
+            Log.w(
+                "atomic wait_pixel failed target=${target.toHex()} x=$x y=$y timeoutMs=$timeoutMs strategy=$normalizedStrategy error=${error.message}"
+            )
             return null
         }
         return AtomicWaitPixelResult(

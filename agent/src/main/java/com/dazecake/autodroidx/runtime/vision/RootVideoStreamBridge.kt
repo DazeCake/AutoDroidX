@@ -27,7 +27,7 @@ internal object RootVideoBridgeDefaults {
     const val FRAME_SOURCE_TYPE: String = "root_video_stream_bridge"
     const val PROVIDER_NAME: String = "root_video_stream"
     const val LOG_PATH: String = "/data/local/tmp/adx-root-video-bridge.log"
-    const val BRIDGE_PROTOCOL_VERSION: Int = 3
+    const val BRIDGE_PROTOCOL_VERSION: Int = 4
 }
 
 /**
@@ -364,29 +364,45 @@ private class RootVideoStreamBridgeServer(
         val y = parts[6].toInt()
         val timeoutMs = parts[7].toLong()
         val pollMs = parts.getOrNull(8)?.toLongOrNull()?.coerceAtLeast(1L) ?: 4L
-        roiSessionController.waitPointColor(
-            x = x,
-            y = y,
-            target = target,
-            tolerance = tolerance,
-            timeoutMs = timeoutMs,
-            radiusPx = WAIT_PIXEL_ROI_RADIUS_PX,
-        )?.let { roiMatch ->
+        val strategy = normalizeAtomicWaitStrategy(parts.getOrNull(9))
+        if (strategy == ATOMIC_WAIT_STRATEGY_ROI) {
+            roiSessionController.waitPointColor(
+                x = x,
+                y = y,
+                target = target,
+                tolerance = tolerance,
+                timeoutMs = timeoutMs,
+                radiusPx = WAIT_PIXEL_ROI_RADIUS_PX,
+            )?.let { roiMatch ->
+                writer.write(
+                    "OK ${roiMatch.sequence} ${if (roiMatch.matched) 1 else 0} ${roiMatch.x ?: -1} ${roiMatch.y ?: -1} " +
+                        "${roiMatch.color?.red ?: -1} ${roiMatch.color?.green ?: -1} ${roiMatch.color?.blue ?: -1} " +
+                        "${roiMatch.width} ${roiMatch.height} ${roiMatch.bytes} ${roiMatch.format} ${roiMatch.frameSourceType} " +
+                        "${roiMatch.frameAcquireWaitMs} ${roiMatch.frameAnalysisMs} ${roiMatch.matchedFrameElapsedMs} ${roiMatch.roiLastFrameIntervalMs} ${roiMatch.roiAverageFrameIntervalMs}"
+                )
+                writer.newLine()
+                writer.flush()
+                val durationMs = (SystemClock.elapsedRealtime() - commandStartedAtMs).coerceAtLeast(0L)
+                stats.recordCommand("WAIT_PIXEL_ROI", durationMs)
+                bridgeLog(
+                    "command WAIT_PIXEL_ROI seq=${roiMatch.sequence} matched=${roiMatch.matched} x=${roiMatch.x} y=${roiMatch.y} " +
+                        "color=${roiMatch.color?.toHex()} durationMs=$durationMs frameAcquireWaitMs=${roiMatch.frameAcquireWaitMs} " +
+                        "analysisMs=${roiMatch.frameAnalysisMs} matchedFrameElapsedMs=${roiMatch.matchedFrameElapsedMs} " +
+                        "roiLastFrameIntervalMs=${roiMatch.roiLastFrameIntervalMs} roiAverageFrameIntervalMs=${roiMatch.roiAverageFrameIntervalMs}"
+                )
+                return
+            }
+            val durationMs = (SystemClock.elapsedRealtime() - commandStartedAtMs).coerceAtLeast(0L)
             writer.write(
-                "OK ${roiMatch.sequence} ${if (roiMatch.matched) 1 else 0} ${roiMatch.x ?: -1} ${roiMatch.y ?: -1} " +
-                    "${roiMatch.color?.red ?: -1} ${roiMatch.color?.green ?: -1} ${roiMatch.color?.blue ?: -1} " +
-                    "${roiMatch.width} ${roiMatch.height} ${roiMatch.bytes} ${roiMatch.format} ${roiMatch.frameSourceType} " +
-                    "${roiMatch.frameAcquireWaitMs} ${roiMatch.frameAnalysisMs} ${roiMatch.matchedFrameElapsedMs} ${roiMatch.roiLastFrameIntervalMs} ${roiMatch.roiAverageFrameIntervalMs}"
+                "OK -1 0 -1 -1 -1 -1 -1 -1 -1 -1 rgba_8888 ${RootVideoBridgeDefaults.FRAME_SOURCE_TYPE}_roi " +
+                    "$timeoutMs 0 -1 ${roiSessionController.lastFrameIntervalMs()} ${roiSessionController.averageFrameIntervalMs()}"
             )
             writer.newLine()
             writer.flush()
-            val durationMs = (SystemClock.elapsedRealtime() - commandStartedAtMs).coerceAtLeast(0L)
-            stats.recordCommand("WAIT_PIXEL_ROI", durationMs)
+            stats.recordCommand("WAIT_PIXEL_ROI_TIMEOUT", durationMs)
             bridgeLog(
-                "command WAIT_PIXEL_ROI seq=${roiMatch.sequence} matched=${roiMatch.matched} x=${roiMatch.x} y=${roiMatch.y} " +
-                    "color=${roiMatch.color?.toHex()} durationMs=$durationMs frameAcquireWaitMs=${roiMatch.frameAcquireWaitMs} " +
-                    "analysisMs=${roiMatch.frameAnalysisMs} matchedFrameElapsedMs=${roiMatch.matchedFrameElapsedMs} " +
-                    "roiLastFrameIntervalMs=${roiMatch.roiLastFrameIntervalMs} roiAverageFrameIntervalMs=${roiMatch.roiAverageFrameIntervalMs}"
+                "command WAIT_PIXEL_ROI seq=-1 matched=false durationMs=$durationMs frameAcquireWaitMs=$timeoutMs analysisMs=0 " +
+                    "roiLastFrameIntervalMs=${roiSessionController.lastFrameIntervalMs()} roiAverageFrameIntervalMs=${roiSessionController.averageFrameIntervalMs()}"
             )
             return
         }
@@ -402,7 +418,7 @@ private class RootVideoStreamBridgeServer(
         var totalAnalysisMs = 0L
         while (SystemClock.elapsedRealtime() <= deadline) {
             val frame = latestFrameRef.get() ?: frameAtFallbackStart
-            if (frame != null && frame.sequence > lastSequence) {
+            if (frame.sequence > lastSequence) {
                 lastSequence = frame.sequence
                 val clampedX = x.coerceIn(0, frame.pixelBuffer.width - 1)
                 val clampedY = y.coerceIn(0, frame.pixelBuffer.height - 1)
@@ -415,7 +431,7 @@ private class RootVideoStreamBridgeServer(
                     val frameAcquireWaitMs = (durationMs - totalAnalysisMs).coerceAtLeast(0L)
                     writer.write(
                         "OK ${frame.sequence} 1 $clampedX $clampedY ${color.red} ${color.green} ${color.blue} " +
-                            "${frame.pixelBuffer.width} ${frame.pixelBuffer.height} ${frame.pixelBuffer.byteCount} ${frame.pixelBuffer.layout} ${RootVideoBridgeDefaults.FRAME_SOURCE_TYPE} $frameAcquireWaitMs $totalAnalysisMs"
+                            "${frame.pixelBuffer.width} ${frame.pixelBuffer.height} ${frame.pixelBuffer.byteCount} ${frame.pixelBuffer.layout} ${RootVideoBridgeDefaults.FRAME_SOURCE_TYPE}_full_frame $frameAcquireWaitMs $totalAnalysisMs"
                     )
                     writer.newLine()
                     writer.flush()
@@ -432,7 +448,7 @@ private class RootVideoStreamBridgeServer(
         val durationMs = (SystemClock.elapsedRealtime() - commandStartedAtMs).coerceAtLeast(0L)
         val frameAcquireWaitMs = (durationMs - totalAnalysisMs).coerceAtLeast(0L)
         writer.write(
-            "OK ${frame?.sequence ?: -1L} 0 -1 -1 -1 -1 -1 ${frame?.pixelBuffer?.width ?: -1} ${frame?.pixelBuffer?.height ?: -1} ${frame?.pixelBuffer?.byteCount ?: -1} ${frame?.pixelBuffer?.layout ?: "unknown"} ${RootVideoBridgeDefaults.FRAME_SOURCE_TYPE} $frameAcquireWaitMs $totalAnalysisMs"
+            "OK ${frame?.sequence ?: -1L} 0 -1 -1 -1 -1 -1 ${frame?.pixelBuffer?.width ?: -1} ${frame?.pixelBuffer?.height ?: -1} ${frame?.pixelBuffer?.byteCount ?: -1} ${frame?.pixelBuffer?.layout ?: "unknown"} ${RootVideoBridgeDefaults.FRAME_SOURCE_TYPE}_full_frame $frameAcquireWaitMs $totalAnalysisMs"
         )
         writer.newLine()
         writer.flush()
@@ -684,9 +700,11 @@ internal class RootVideoStreamBridgeClient(
         y: Int,
         timeoutMs: Long,
         pollMs: Long = 4L,
+        strategy: String? = null,
     ): RootVideoBridgeWaitPixelResult {
+        val normalizedStrategy = normalizeAtomicWaitStrategy(strategy)
         val header = request(
-            "WAIT_PIXEL ${target.red} ${target.green} ${target.blue} $tolerance $x $y $timeoutMs $pollMs"
+            "WAIT_PIXEL ${target.red} ${target.green} ${target.blue} $tolerance $x $y $timeoutMs $pollMs $normalizedStrategy"
         )
         check(header.startsWith("OK ")) { "Root video bridge error: $header" }
         val parts = header.split(' ')

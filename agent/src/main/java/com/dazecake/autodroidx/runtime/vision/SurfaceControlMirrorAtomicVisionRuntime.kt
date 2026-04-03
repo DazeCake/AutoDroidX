@@ -171,7 +171,8 @@ class SurfaceControlMirrorAtomicVisionRuntime(
         if (!ensureCaptureAvailable()) {
             return null
         }
-        if (strategy == "roi") {
+        val normalizedStrategy = normalizeAtomicWaitStrategy(strategy)
+        if (normalizedStrategy == ATOMIC_WAIT_STRATEGY_ROI) {
             roiSessionController.waitPointColor(
                 x = x,
                 y = y,
@@ -248,7 +249,7 @@ class SurfaceControlMirrorAtomicVisionRuntime(
                     stats.recordWait(waitMs)
                     return AtomicWaitPixelResult(
                         providerName = PROVIDER_NAME,
-                        frameSourceType = if (strategy == "full_frame") "${FRAME_SOURCE_TYPE}_full_frame" else FRAME_SOURCE_TYPE,
+                        frameSourceType = "${FRAME_SOURCE_TYPE}_full_frame",
                         format = frame.pixelBuffer.layout,
                         bytes = frame.pixelBuffer.byteCount,
                         sequence = frame.sequence,
@@ -281,7 +282,7 @@ class SurfaceControlMirrorAtomicVisionRuntime(
         stats.recordWait(waitMs)
         return AtomicWaitPixelResult(
             providerName = PROVIDER_NAME,
-            frameSourceType = if (strategy == "full_frame") "${FRAME_SOURCE_TYPE}_full_frame" else FRAME_SOURCE_TYPE,
+            frameSourceType = "${FRAME_SOURCE_TYPE}_full_frame",
             format = lastFrame.pixelBuffer.layout,
             bytes = lastFrame.pixelBuffer.byteCount,
             sequence = lastFrame.sequence,
@@ -945,18 +946,26 @@ private class SurfaceAtomicMirrorSession(
     pointSample: SurfaceAtomicPointSampleConfig?,
 ) : AutoCloseable {
     private val frameLock = Object()
+    private val lifecycleLock = Object()
     private var latestFrame: SessionFrameHolder? = null
     private var latestPointFrame: SessionPointFrameHolder? = null
     private var lastConsumedSequence: Long = -1L
     private var lastConsumedPointSequence: Long = -1L
     @Volatile
     private var pointSampleConfig: SurfaceAtomicPointSampleConfig? = pointSample
+    @Volatile
+    private var closed: Boolean = false
 
     init {
         val handler = Handler(listenerThread.looper)
         imageReader.setOnImageAvailableListener(
-            { reader ->
-                onImageAvailableListener?.invoke(reader) ?: processAvailableImage(reader)
+            listener@{ reader ->
+                synchronized(lifecycleLock) {
+                    if (closed) {
+                        return@listener
+                    }
+                    onImageAvailableListener?.invoke(reader) ?: processAvailableImageLocked(reader)
+                }
             },
             handler,
         )
@@ -998,7 +1007,7 @@ private class SurfaceAtomicMirrorSession(
         return null
     }
 
-    private fun processAvailableImage(reader: ImageReader) {
+    private fun processAvailableImageLocked(reader: ImageReader) {
         val listenerReceivedAtElapsedMs = SystemClock.elapsedRealtime()
         var latestImage: Image? = null
         try {
@@ -1011,14 +1020,18 @@ private class SurfaceAtomicMirrorSession(
             val acquiredAtElapsedMs = SystemClock.elapsedRealtime()
             val pointSample = pointSampleConfig
             val pointFrame = pointSample?.let {
-                image.toSurfaceAtomicPointFrameSample(
-                    sampleX = it.localX,
-                    sampleY = it.localY,
-                    sequence = (latestPointFrame?.sequence ?: 0L) + 1L,
-                    frameSourceType = "${SurfaceControlMirrorAtomicVisionRuntime.FRAME_SOURCE_TYPE}_roi",
-                    acquiredAtElapsedMs = acquiredAtElapsedMs,
-                    listenerReceivedAtElapsedMs = listenerReceivedAtElapsedMs,
-                )
+                runCatching {
+                    image.toSurfaceAtomicPointFrameSample(
+                        sampleX = it.localX,
+                        sampleY = it.localY,
+                        sequence = (latestPointFrame?.sequence ?: 0L) + 1L,
+                        frameSourceType = "${SurfaceControlMirrorAtomicVisionRuntime.FRAME_SOURCE_TYPE}_roi",
+                        acquiredAtElapsedMs = acquiredAtElapsedMs,
+                        listenerReceivedAtElapsedMs = listenerReceivedAtElapsedMs,
+                    )
+                }.onFailure { error ->
+                    Log.w("surface atomic roi sample dropped: ${error.message}")
+                }.getOrNull()
             }
             val frame = if (pointSample == null) {
                 SurfaceAtomicAcquiredFrame(
@@ -1053,9 +1066,15 @@ private class SurfaceAtomicMirrorSession(
     }
 
     override fun close() {
-        runCatching { imageReader.setOnImageAvailableListener(null, null) }
-        runCatching { destroyDisplay.invoke(null, displayToken) }
-        imageReader.close()
+        synchronized(lifecycleLock) {
+            if (closed) {
+                return
+            }
+            closed = true
+            runCatching { imageReader.setOnImageAvailableListener(null, null) }
+            runCatching { destroyDisplay.invoke(null, displayToken) }
+            runCatching { imageReader.close() }
+        }
         runCatching { listenerThread.quitSafely() }
     }
 }

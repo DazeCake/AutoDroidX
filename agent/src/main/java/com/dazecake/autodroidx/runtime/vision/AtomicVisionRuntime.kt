@@ -1,5 +1,7 @@
 package com.dazecake.autodroidx.runtime.vision
 
+import java.util.Locale
+
 data class AtomicPixelSampleResult(
     val providerName: String,
     val frameSourceType: String,
@@ -65,4 +67,24 @@ interface AtomicVisionRuntime {
     ): AtomicWaitPixelResult?
     fun stateSnapshot(): RootVideoBridgeStateSnapshot? = null
     fun measureFullFrameAcquireMs(): Long? = null
+}
+
+internal const val ATOMIC_WAIT_STRATEGY_ROI: String = "roi"
+internal const val ATOMIC_WAIT_STRATEGY_FULL_FRAME: String = "full_frame"
+
+internal fun normalizeAtomicWaitStrategy(strategy: String?): String {
+    val normalized = strategy
+        ?.trim()
+        ?.replace('-', '_')
+        ?.lowercase(Locale.US)
+        .orEmpty()
+    return when (normalized) {
+        "",
+        "auto",
+        ATOMIC_WAIT_STRATEGY_FULL_FRAME,
+        -> ATOMIC_WAIT_STRATEGY_FULL_FRAME
+
+        ATOMIC_WAIT_STRATEGY_ROI -> ATOMIC_WAIT_STRATEGY_ROI
+        else -> ATOMIC_WAIT_STRATEGY_FULL_FRAME
+    }
 }

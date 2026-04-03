@@ -9,6 +9,7 @@ autodroidx.properties
 /gradle-home/
 /gradle/gradle-daemon-jvm.properties
 /.kotlin/
+/tmp/
 
 # Module build outputs
 **/build/

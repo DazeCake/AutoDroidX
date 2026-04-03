@@ -28,6 +28,7 @@ data class StreamRecentFramesSnapshot(
 class StreamSessionRuntime(
     private val streamPipeline: StreamFrameSourcePipeline,
     private val nowProvider: () -> Long = { System.currentTimeMillis() },
+    private val elapsedRealtimeProvider: () -> Long = { android.os.SystemClock.elapsedRealtime() },
 ) {
     private val running = AtomicBoolean(false)
 
@@ -85,13 +86,13 @@ class StreamSessionRuntime(
         running.set(true)
         val thread = Thread(
             {
-                var nextTickUptimeMs = android.os.SystemClock.elapsedRealtime()
+                var nextTickUptimeMs = elapsedRealtimeProvider()
                 while (running.get()) {
                     runCatching {
-                        val captureStartedAtUptimeMs = android.os.SystemClock.elapsedRealtime()
+                        val captureStartedAtUptimeMs = elapsedRealtimeProvider()
                         val frame = streamPipeline.captureFrame()
                         val capturedAtEpochMs = nowProvider()
-                        val captureCompletedAtUptimeMs = android.os.SystemClock.elapsedRealtime()
+                        val captureCompletedAtUptimeMs = elapsedRealtimeProvider()
                         val captureDurationMs = (captureCompletedAtUptimeMs - captureStartedAtUptimeMs).coerceAtLeast(0L)
                         val sequence = nextSequence++
                         streamPipeline.publishLatest(frame, sequence, capturedAtEpochMs)
@@ -115,11 +116,11 @@ class StreamSessionRuntime(
 
                     try {
                         nextTickUptimeMs += intervalMs.toLong()
-                        val delayMs = nextTickUptimeMs - android.os.SystemClock.elapsedRealtime()
+                        val delayMs = nextTickUptimeMs - elapsedRealtimeProvider()
                         if (delayMs > 0L) {
                             Thread.sleep(delayMs)
                         } else {
-                            nextTickUptimeMs = android.os.SystemClock.elapsedRealtime()
+                            nextTickUptimeMs = elapsedRealtimeProvider()
                         }
                     } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()

@@ -16,7 +16,11 @@ class StreamSessionRuntimeTest {
                 CountingFrameSource(),
             )
         )
-        val runtime = StreamSessionRuntime(pipeline)
+        val runtime = StreamSessionRuntime(
+            streamPipeline = pipeline,
+            nowProvider = System::currentTimeMillis,
+            elapsedRealtimeProvider = System::currentTimeMillis,
+        )
 
         runtime.start(16)
         waitUntil(timeoutMs = 500) {
@@ -32,7 +36,9 @@ class StreamSessionRuntimeTest {
     @Test(expected = IllegalArgumentException::class)
     fun `start fails when no stream source is available`() {
         val runtime = StreamSessionRuntime(
-            StreamFrameSourcePipeline(emptyList())
+            streamPipeline = StreamFrameSourcePipeline(emptyList()),
+            nowProvider = System::currentTimeMillis,
+            elapsedRealtimeProvider = System::currentTimeMillis,
         )
 
         runtime.start(16)
@@ -45,7 +51,11 @@ class StreamSessionRuntimeTest {
                 CountingFrameSource(),
             )
         )
-        val runtime = StreamSessionRuntime(pipeline)
+        val runtime = StreamSessionRuntime(
+            streamPipeline = pipeline,
+            nowProvider = System::currentTimeMillis,
+            elapsedRealtimeProvider = System::currentTimeMillis,
+        )
 
         runtime.start(16)
         waitUntil(timeoutMs = 700) {
