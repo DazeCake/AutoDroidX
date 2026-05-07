@@ -16,6 +16,7 @@ import com.dazecake.autodroidx.server.protocol.RegionSampleResponse
 import com.dazecake.autodroidx.server.protocol.ScreenshotResponse
 import com.dazecake.autodroidx.server.protocol.ScriptListResponse
 import com.dazecake.autodroidx.server.protocol.SmokeTestResponse
+import com.dazecake.autodroidx.server.protocol.ScriptStatusResponse
 import com.dazecake.autodroidx.server.protocol.StreamSessionResponse
 import com.dazecake.autodroidx.server.protocol.StreamRecentFramesResponse
 import com.dazecake.autodroidx.server.protocol.UiNodeActionResponse
@@ -118,12 +119,44 @@ data class ScriptListCommand(
     val serial: String?,
 ) : ServerCommand
 
+data class ScriptStatusCommand(
+    val serial: String?,
+    val id: String,
+) : ServerCommand
+
 data class ScriptRegisterCommand(
     val serial: String?,
     val id: String,
     val entryPath: String,
     val engine: String?,
     val autoStart: Boolean?,
+) : ServerCommand
+
+data class ScriptUploadCommand(
+    val serial: String?,
+    val localPath: String,
+    val remoteDir: String?,
+    val entryRelative: String?,
+) : ServerCommand
+
+data class ScriptLoadCommand(
+    val serial: String?,
+    val id: String,
+) : ServerCommand
+
+data class ScriptStartCommand(
+    val serial: String?,
+    val id: String,
+) : ServerCommand
+
+data class ScriptCancelCommand(
+    val serial: String?,
+    val id: String,
+) : ServerCommand
+
+data class ScriptDisposeCommand(
+    val serial: String?,
+    val id: String,
 ) : ServerCommand
 
 data class ScriptUpdateCommand(
@@ -362,6 +395,24 @@ data class StreamRecentFramesResult(
 data class ScriptListResult(
     val response: ScriptListResponse,
 ) : CommandResult
+
+data class ScriptStatusResult(
+    val response: ScriptStatusResponse,
+) : CommandResult
+
+data class ScriptUploadResult(
+    val response: ScriptUploadResponse,
+) : CommandResult
+
+data class ScriptUploadResponse(
+    val serial: String,
+    val localPath: String,
+    val remoteDir: String,
+    val remotePath: String,
+    val remoteEntryPath: String,
+    val pushedType: String,
+    val entryRelative: String?,
+) 
 
 data class PluginListResult(
     val response: PluginListResponse,

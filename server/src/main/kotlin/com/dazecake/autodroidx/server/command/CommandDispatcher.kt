@@ -72,6 +72,12 @@ class CommandDispatcher(
         is ScriptListCommand -> ScriptListResult(
             AgentLauncher(adbClient).scriptList(resolveSerial(command.serial))
         )
+        is ScriptStatusCommand -> ScriptStatusResult(
+            AgentLauncher(adbClient).scriptStatus(
+                serial = resolveSerial(command.serial),
+                id = command.id,
+            )
+        )
         is ScriptRegisterCommand -> ScriptListResult(
             AgentLauncher(adbClient).scriptRegister(
                 serial = resolveSerial(command.serial),
@@ -79,6 +85,38 @@ class CommandDispatcher(
                 entryPath = command.entryPath,
                 engine = command.engine,
                 autoStart = command.autoStart,
+            )
+        )
+        is ScriptUploadCommand -> ScriptUploadResult(
+            AgentLauncher(adbClient).scriptUpload(
+                serial = resolveSerial(command.serial),
+                localPath = command.localPath,
+                remoteDir = command.remoteDir,
+                entryRelative = command.entryRelative,
+            )
+        )
+        is ScriptLoadCommand -> ScriptListResult(
+            AgentLauncher(adbClient).scriptLoad(
+                serial = resolveSerial(command.serial),
+                id = command.id,
+            )
+        )
+        is ScriptStartCommand -> ScriptListResult(
+            AgentLauncher(adbClient).scriptStart(
+                serial = resolveSerial(command.serial),
+                id = command.id,
+            )
+        )
+        is ScriptCancelCommand -> ScriptListResult(
+            AgentLauncher(adbClient).scriptCancel(
+                serial = resolveSerial(command.serial),
+                id = command.id,
+            )
+        )
+        is ScriptDisposeCommand -> ScriptListResult(
+            AgentLauncher(adbClient).scriptDispose(
+                serial = resolveSerial(command.serial),
+                id = command.id,
             )
         )
         is ScriptUpdateCommand -> ScriptListResult(

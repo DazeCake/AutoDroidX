@@ -15,6 +15,7 @@ import com.dazecake.autodroidx.server.protocol.RuntimeMetadataDto
 import com.dazecake.autodroidx.server.protocol.ScreenshotResponse
 import com.dazecake.autodroidx.server.protocol.ScriptListResponse
 import com.dazecake.autodroidx.server.protocol.ScriptRecordResponse
+import com.dazecake.autodroidx.server.protocol.ScriptStatusResponse
 import com.dazecake.autodroidx.server.protocol.StreamSessionResponse
 import com.dazecake.autodroidx.server.protocol.StreamRecentFramesResponse
 import com.dazecake.autodroidx.server.protocol.StreamFrameMetadataResponse
@@ -242,6 +243,23 @@ object ResultFrameParser {
                     updatedAtEpochMs = item.requireLong("updatedAtEpochMs"),
                 )
             },
+        )
+    }
+
+    fun parseScriptStatus(serial: String, frame: JsonObject): ScriptStatusResponse {
+        val payload = requireOkPayload(frame, "script_status")
+        return ScriptStatusResponse(
+            protocolVersion = ProtocolVersion.CURRENT,
+            serial = serial,
+            script = ScriptRecordResponse(
+                id = payload.requireString("id"),
+                entryPath = payload.requireString("entryPath"),
+                engine = payload.requireString("engine"),
+                autoStart = payload.requireBoolean("autoStart"),
+                state = payload.requireString("state"),
+                detail = payload.optionalString("detail"),
+                updatedAtEpochMs = payload.requireLong("updatedAtEpochMs"),
+            ),
         )
     }
 

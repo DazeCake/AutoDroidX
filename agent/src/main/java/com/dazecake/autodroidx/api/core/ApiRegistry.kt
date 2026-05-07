@@ -14,6 +14,7 @@ import com.dazecake.autodroidx.plugin.DefaultADXLogger
 interface ApiRegistry {
     fun <T : Api> getApi(apiClass: Class<T>): T
     fun getApi(apiId: String): Api?
+    fun isFrozen(): Boolean
     fun snapshotMetadata(): List<ApiMetadata>
     fun exportCommands(): List<ApiCommandMetadata>
     fun findCommand(command: String): ApiCommandMetadata?
@@ -57,6 +58,8 @@ data object NoopApiRegistry : MutableApiRegistry {
         error("Api registry is unavailable for ${apiClass.name}.")
 
     override fun getApi(apiId: String): Api? = null
+
+    override fun isFrozen(): Boolean = true
 
     override fun snapshotMetadata(): List<ApiMetadata> = emptyList()
 
@@ -168,6 +171,8 @@ class DefaultApiRegistry(
 
     override fun getApi(apiId: String): Api? =
         if (apiId in baseApisById) resolveApi(apiId) else null
+
+    override fun isFrozen(): Boolean = frozen
 
     override fun snapshotMetadata(): List<ApiMetadata> =
         baseApisById.values.map(Api::metadata)

@@ -1,5 +1,7 @@
 package com.dazecake.autodroidx.script
 
+import com.dazecake.autodroidx.api.core.ApiRegistry
+import com.dazecake.autodroidx.api.core.NoopApiRegistry
 import com.dazecake.autodroidx.session.SessionRuntimeState
 import com.dazecake.autodroidx.session.SessionScriptDefinition
 import com.dazecake.autodroidx.session.SessionScriptRecord
@@ -7,10 +9,16 @@ import com.dazecake.autodroidx.session.ScriptManager
 
 enum class ScriptLifecycleState {
     REGISTERED,
+    LOADING,
     LOADED,
+    INITIALIZING,
     INITIALIZED,
+    STARTING,
     RUNNING,
+    COMPLETED,
+    CANCELLING,
     CANCELLED,
+    DISPOSING,
     DISPOSED,
     FAILED,
 }
@@ -18,7 +26,7 @@ enum class ScriptLifecycleState {
 data class ScriptDefinition(
     val id: String,
     val entryPath: String,
-    val engine: String = "scriptx",
+    val engine: String = NativeLuaScriptEngineBridge.LUA_ENGINE,
     val autoStart: Boolean = false,
 )
 
@@ -31,27 +39,23 @@ data class ScriptRecord(
 
 class DefaultScriptManager(
     definitions: List<ScriptDefinition> = emptyList(),
-    private val clock: () -> Long = { System.currentTimeMillis() },
+    engineBridge: ScriptEngineBridge = NoopScriptEngineBridge,
+    apiRegistry: ApiRegistry = NoopApiRegistry,
+    clock: () -> Long = { System.currentTimeMillis() },
 ) : ScriptManager {
-    private val scripts = LinkedHashMap<String, ScriptRecord>()
+    private val runtimeService = ScriptRuntimeService(
+        engineBridge = engineBridge,
+        apiRegistryProvider = { apiRegistry },
+        clock = clock,
+    )
 
     init {
         definitions.forEach(::register)
     }
 
     @Synchronized
-    fun register(definition: ScriptDefinition): ScriptRecord {
-        require(definition.id.isNotBlank()) { "Script id must not be blank." }
-        require(definition.entryPath.isNotBlank()) { "Script entryPath must not be blank." }
-        val record = ScriptRecord(
-            definition = definition,
-            state = ScriptLifecycleState.REGISTERED,
-            detail = if (definition.autoStart) "auto_start" else null,
-            updatedAtEpochMs = clock(),
-        )
-        scripts[definition.id] = record
-        return record
-    }
+    fun register(definition: ScriptDefinition): ScriptRecord =
+        runtimeService.register(definition)
 
     @Synchronized
     override fun register(definition: SessionScriptDefinition): SessionScriptRecord =
@@ -65,20 +69,41 @@ class DefaultScriptManager(
         ).toSessionRecord()
 
     @Synchronized
+    fun statusRecord(scriptId: String): ScriptRecord = runtimeService.status(scriptId)
+
+    @Synchronized
+    override fun status(scriptId: String): SessionScriptRecord = statusRecord(scriptId).toSessionRecord()
+
+    @Synchronized
+    fun loadRecord(scriptId: String): ScriptRecord = runtimeService.load(scriptId)
+
+    @Synchronized
+    override fun load(scriptId: String): SessionScriptRecord = loadRecord(scriptId).toSessionRecord()
+
+    @Synchronized
+    fun startRecord(scriptId: String): ScriptRecord = runtimeService.start(scriptId)
+
+    @Synchronized
+    override fun start(scriptId: String): SessionScriptRecord = startRecord(scriptId).toSessionRecord()
+
+    @Synchronized
+    fun cancelRecord(scriptId: String): ScriptRecord = runtimeService.cancel(scriptId)
+
+    @Synchronized
+    override fun cancel(scriptId: String): SessionScriptRecord = cancelRecord(scriptId).toSessionRecord()
+
+    @Synchronized
+    fun disposeRecord(scriptId: String): ScriptRecord = runtimeService.dispose(scriptId)
+
+    @Synchronized
+    override fun dispose(scriptId: String): SessionScriptRecord = disposeRecord(scriptId).toSessionRecord()
+
+    @Synchronized
     fun updateState(
         scriptId: String,
         state: ScriptLifecycleState,
         detail: String? = null,
-    ): ScriptRecord {
-        val current = scripts[scriptId] ?: error("Unknown script: $scriptId")
-        val next = current.copy(
-            state = state,
-            detail = detail,
-            updatedAtEpochMs = clock(),
-        )
-        scripts[scriptId] = next
-        return next
-    }
+    ): ScriptRecord = runtimeService.legacyUpdateState(scriptId, state, detail)
 
     @Synchronized
     override fun updateState(
@@ -93,44 +118,25 @@ class DefaultScriptManager(
         ).toSessionRecord()
 
     @Synchronized
-    fun rawSnapshot(): List<ScriptRecord> = scripts.values.toList()
+    fun rawSnapshot(): List<ScriptRecord> = runtimeService.snapshot()
 
     @Synchronized
-    override fun snapshot(): List<SessionScriptRecord> = scripts.values.map { it.toSessionRecord() }
+    override fun snapshot(): List<SessionScriptRecord> =
+        runtimeService.snapshot().map { it.toSessionRecord() }
 
     @Synchronized
-    override fun runtimeStates(): List<SessionRuntimeState> {
-        val total = scripts.size
-        val running = scripts.values.count { it.state == ScriptLifecycleState.RUNNING }
-        val initialized = scripts.values.count { it.state == ScriptLifecycleState.INITIALIZED }
-        val loaded = scripts.values.count { it.state == ScriptLifecycleState.LOADED }
-        val failed = scripts.values.count { it.state == ScriptLifecycleState.FAILED }
-        return listOf(
+    override fun runtimeStates(): List<SessionRuntimeState> =
+        listOf(
             SessionRuntimeState(
                 name = "script_manager",
                 enabled = true,
-                detail = "registered=$total;loaded=$loaded;initialized=$initialized;running=$running;failed=$failed",
+                detail = runtimeService.runtimeStateDetail(),
             )
         )
-    }
 
     @Synchronized
     override fun onSessionShutdown() {
-        scripts.replaceAll { _, record ->
-            when (record.state) {
-                ScriptLifecycleState.LOADED,
-                ScriptLifecycleState.INITIALIZED,
-                ScriptLifecycleState.RUNNING,
-                ScriptLifecycleState.CANCELLED,
-                ScriptLifecycleState.FAILED,
-                -> record.copy(
-                    state = ScriptLifecycleState.DISPOSED,
-                    detail = "session_shutdown",
-                    updatedAtEpochMs = clock(),
-                )
-                else -> record
-            }
-        }
+        runtimeService.disposeAll("session_shutdown")
     }
 }
 
@@ -147,10 +153,16 @@ private fun ScriptRecord.toSessionRecord(): SessionScriptRecord =
 
 private fun String.toLifecycleState(): ScriptLifecycleState = when (lowercase()) {
     "registered" -> ScriptLifecycleState.REGISTERED
+    "loading" -> ScriptLifecycleState.LOADING
     "loaded" -> ScriptLifecycleState.LOADED
+    "initializing" -> ScriptLifecycleState.INITIALIZING
     "initialized" -> ScriptLifecycleState.INITIALIZED
+    "starting" -> ScriptLifecycleState.STARTING
     "running" -> ScriptLifecycleState.RUNNING
+    "completed" -> ScriptLifecycleState.COMPLETED
+    "cancelling" -> ScriptLifecycleState.CANCELLING
     "cancelled" -> ScriptLifecycleState.CANCELLED
+    "disposing" -> ScriptLifecycleState.DISPOSING
     "disposed" -> ScriptLifecycleState.DISPOSED
     "failed" -> ScriptLifecycleState.FAILED
     else -> error("Unsupported script state: $this")

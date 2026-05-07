@@ -31,6 +31,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -376,6 +377,22 @@ class AgentLauncher(
         }
     }
 
+    fun scriptStatus(
+        serial: String,
+        id: String,
+    ): com.dazecake.autodroidx.server.protocol.ScriptStatusResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            val frame = session.request(
+                "script_status",
+                buildJsonObject {
+                    put("id", id)
+                },
+            )
+            return ResultFrameParser.parseScriptStatus(serial, frame)
+        }
+    }
+
     fun scriptRegister(
         serial: String,
         id: String,
@@ -392,6 +409,129 @@ class AgentLauncher(
                     put("entryPath", entryPath)
                     engine?.let { put("engine", it) }
                     autoStart?.let { put("autoStart", it) }
+                },
+            )
+            return scriptList(serial)
+        }
+    }
+
+    fun scriptUpload(
+        serial: String,
+        localPath: String,
+        remoteDir: String?,
+        entryRelative: String?,
+    ): com.dazecake.autodroidx.server.command.ScriptUploadResponse {
+        val source = File(localPath).absoluteFile
+        require(source.exists()) { "script_upload local path does not exist: ${source.absolutePath}" }
+
+        val effectiveRemoteDir = remoteDir?.trimEnd('/')?.ifBlank { null } ?: DEFAULT_REMOTE_SCRIPT_DIR
+        val remotePath = "$effectiveRemoteDir/${source.name}"
+        val normalizedEntryRelative = entryRelative
+            ?.replace('\\', '/')
+            ?.trim('/')
+            ?.ifBlank { null }
+
+        val remoteEntryPath = when {
+            source.isFile -> remotePath
+            normalizedEntryRelative != null -> "$remotePath/$normalizedEntryRelative"
+            else -> error("script_upload requires --entry-relative when --local-path is a directory")
+        }
+
+        if (source.isDirectory) {
+            val localEntry = Paths.get(source.absolutePath).resolve(normalizedEntryRelative!!)
+            require(File(localEntry.toString()).isFile) {
+                "script_upload entry file does not exist inside directory: $localEntry"
+            }
+        }
+
+        val prepare = adbClient.shell(
+            serial = serial,
+            command = "mkdir -p ${quoteForShell(effectiveRemoteDir)} && rm -rf ${quoteForShell(remotePath)}",
+            timeoutSeconds = 30,
+        )
+        require(prepare.exitCode == 0) {
+            "script_upload prepare remote path failed: ${prepare.stderr.joinToString("\n")}"
+        }
+
+        val push = adbClient.push(
+            serial = serial,
+            localPath = source.absolutePath,
+            remotePath = if (source.isDirectory) effectiveRemoteDir else remotePath,
+            timeoutSeconds = 60,
+        )
+        require(push.exitCode == 0) {
+            "script_upload adb push failed: ${push.stderr.joinToString("\n")}"
+        }
+
+        return com.dazecake.autodroidx.server.command.ScriptUploadResponse(
+            serial = serial,
+            localPath = source.absolutePath,
+            remoteDir = effectiveRemoteDir,
+            remotePath = remotePath,
+            remoteEntryPath = remoteEntryPath,
+            pushedType = if (source.isDirectory) "directory" else "file",
+            entryRelative = normalizedEntryRelative,
+        )
+    }
+
+    fun scriptLoad(
+        serial: String,
+        id: String,
+    ): com.dazecake.autodroidx.server.protocol.ScriptListResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            session.request(
+                "script_load",
+                buildJsonObject {
+                    put("id", id)
+                },
+            )
+            return scriptList(serial)
+        }
+    }
+
+    fun scriptStart(
+        serial: String,
+        id: String,
+    ): com.dazecake.autodroidx.server.protocol.ScriptListResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            session.request(
+                "script_start",
+                buildJsonObject {
+                    put("id", id)
+                },
+            )
+            return scriptList(serial)
+        }
+    }
+
+    fun scriptCancel(
+        serial: String,
+        id: String,
+    ): com.dazecake.autodroidx.server.protocol.ScriptListResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            session.request(
+                "script_cancel",
+                buildJsonObject {
+                    put("id", id)
+                },
+            )
+            return scriptList(serial)
+        }
+    }
+
+    fun scriptDispose(
+        serial: String,
+        id: String,
+    ): com.dazecake.autodroidx.server.protocol.ScriptListResponse {
+        AgentSession(adbClient, serial).use { session ->
+            session.start()
+            session.request(
+                "script_dispose",
+                buildJsonObject {
+                    put("id", id)
                 },
             )
             return scriptList(serial)
@@ -2098,6 +2238,7 @@ class AgentLauncher(
     }
 
     private companion object {
+        const val DEFAULT_REMOTE_SCRIPT_DIR: String = "/data/local/tmp/autodroidx/scripts"
         val SCREENSHOT_TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
         val FRAME_PROBE_PATTERN: Regex =
             Regex("""frame_probe_seq=(\d+)\s+frame_probe_hex=(#[0-9A-Fa-f]{6})""")

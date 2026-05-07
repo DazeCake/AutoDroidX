@@ -25,7 +25,13 @@ import com.dazecake.autodroidx.server.command.HomeCommand
 import com.dazecake.autodroidx.server.command.ProbeAgentCommand
 import com.dazecake.autodroidx.server.command.RecentAppsCommand
 import com.dazecake.autodroidx.server.command.ScriptListCommand
+import com.dazecake.autodroidx.server.command.ScriptStatusCommand
+import com.dazecake.autodroidx.server.command.ScriptLoadCommand
 import com.dazecake.autodroidx.server.command.ScriptRegisterCommand
+import com.dazecake.autodroidx.server.command.ScriptUploadCommand
+import com.dazecake.autodroidx.server.command.ScriptStartCommand
+import com.dazecake.autodroidx.server.command.ScriptCancelCommand
+import com.dazecake.autodroidx.server.command.ScriptDisposeCommand
 import com.dazecake.autodroidx.server.command.ScriptUpdateCommand
 import com.dazecake.autodroidx.server.command.ScreenshotCommand
 import com.dazecake.autodroidx.server.command.SmokeLauncherCommand
@@ -100,6 +106,12 @@ fun main(args: Array<String>) {
         ServerOptions.Command.SCRIPT_LIST -> dispatcher.execute(
             ScriptListCommand(options.serial)
         )
+        ServerOptions.Command.SCRIPT_STATUS -> dispatcher.execute(
+            ScriptStatusCommand(
+                serial = options.serial,
+                id = options.id!!,
+            )
+        )
         ServerOptions.Command.SCRIPT_REGISTER -> dispatcher.execute(
             ScriptRegisterCommand(
                 serial = options.serial,
@@ -107,6 +119,38 @@ fun main(args: Array<String>) {
                 entryPath = options.entryPath!!,
                 engine = options.engine,
                 autoStart = options.enabled,
+            )
+        )
+        ServerOptions.Command.SCRIPT_UPLOAD -> dispatcher.execute(
+            ScriptUploadCommand(
+                serial = options.serial,
+                localPath = options.localPath!!,
+                remoteDir = options.remoteDir,
+                entryRelative = options.entryRelative,
+            )
+        )
+        ServerOptions.Command.SCRIPT_LOAD -> dispatcher.execute(
+            ScriptLoadCommand(
+                serial = options.serial,
+                id = options.id!!,
+            )
+        )
+        ServerOptions.Command.SCRIPT_START -> dispatcher.execute(
+            ScriptStartCommand(
+                serial = options.serial,
+                id = options.id!!,
+            )
+        )
+        ServerOptions.Command.SCRIPT_CANCEL -> dispatcher.execute(
+            ScriptCancelCommand(
+                serial = options.serial,
+                id = options.id!!,
+            )
+        )
+        ServerOptions.Command.SCRIPT_DISPOSE -> dispatcher.execute(
+            ScriptDisposeCommand(
+                serial = options.serial,
+                id = options.id!!,
             )
         )
         ServerOptions.Command.SCRIPT_UPDATE -> dispatcher.execute(

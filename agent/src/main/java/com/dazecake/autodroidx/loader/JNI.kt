@@ -8,6 +8,18 @@ import java.nio.ByteBuffer
 class JNI {
 
     external fun bootstrap(): String
+    external fun scriptCreateLuaRuntime(
+        scriptId: String,
+        entryPath: String,
+    ): Long
+    external fun scriptLoadRuntime(handle: Long): String?
+    external fun scriptInstallFacade(
+        handle: Long,
+        snapshotJson: String,
+    ): String?
+    external fun scriptStartRuntime(handle: Long): String?
+    external fun scriptCancelRuntime(handle: Long): Boolean
+    external fun scriptDisposeRuntime(handle: Long): Boolean
     external fun evdevDescribeTouchDevice(): String?
     external fun evdevTap(
         x: Int,

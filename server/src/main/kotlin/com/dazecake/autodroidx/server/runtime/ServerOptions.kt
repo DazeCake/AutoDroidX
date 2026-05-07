@@ -24,6 +24,9 @@ data class ServerOptions(
     val atomicWait: String?,
     val id: String?,
     val entryPath: String?,
+    val localPath: String?,
+    val remoteDir: String?,
+    val entryRelative: String?,
     val engine: String?,
     val enabled: Boolean?,
     val state: String?,
@@ -49,7 +52,13 @@ data class ServerOptions(
         STREAM_STOP,
         STREAM_RECENT,
         SCRIPT_LIST,
+        SCRIPT_STATUS,
         SCRIPT_REGISTER,
+        SCRIPT_UPLOAD,
+        SCRIPT_LOAD,
+        SCRIPT_START,
+        SCRIPT_CANCEL,
+        SCRIPT_DISPOSE,
         SCRIPT_UPDATE,
         PLUGIN_LIST,
         PLUGIN_REGISTER,
@@ -104,6 +113,9 @@ data class ServerOptions(
                     atomicWait = null,
                     id = null,
                     entryPath = null,
+                    localPath = null,
+                    remoteDir = null,
+                    entryRelative = null,
                     engine = null,
                     enabled = null,
                     state = null,
@@ -131,7 +143,13 @@ data class ServerOptions(
                 "stream_stop", "stream-stop" -> Command.STREAM_STOP
                 "stream_recent", "stream-recent" -> Command.STREAM_RECENT
                 "script_list", "script-list" -> Command.SCRIPT_LIST
+                "script_status", "script-status" -> Command.SCRIPT_STATUS
                 "script_register", "script-register" -> Command.SCRIPT_REGISTER
+                "script_upload", "script-upload" -> Command.SCRIPT_UPLOAD
+                "script_load", "script-load" -> Command.SCRIPT_LOAD
+                "script_start", "script-start" -> Command.SCRIPT_START
+                "script_cancel", "script-cancel" -> Command.SCRIPT_CANCEL
+                "script_dispose", "script-dispose" -> Command.SCRIPT_DISPOSE
                 "script_update", "script-update" -> Command.SCRIPT_UPDATE
                 "plugin_list", "plugin-list" -> Command.PLUGIN_LIST
                 "plugin_register", "plugin-register" -> Command.PLUGIN_REGISTER
@@ -182,6 +200,9 @@ data class ServerOptions(
             var atomicWait: String? = null
             var id: String? = null
             var entryPath: String? = null
+            var localPath: String? = null
+            var remoteDir: String? = null
+            var entryRelative: String? = null
             var engine: String? = null
             var enabled: Boolean? = null
             var state: String? = null
@@ -311,6 +332,24 @@ data class ServerOptions(
                             ?: throw IllegalArgumentException("Missing value for $arg")
                     }
 
+                    "--local-path" -> {
+                        index += 1
+                        localPath = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--remote-dir" -> {
+                        index += 1
+                        remoteDir = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
+                    "--entry-relative" -> {
+                        index += 1
+                        entryRelative = args.getOrNull(index)
+                            ?: throw IllegalArgumentException("Missing value for $arg")
+                    }
+
                     "--engine" -> {
                         index += 1
                         engine = args.getOrNull(index)
@@ -364,9 +403,9 @@ data class ServerOptions(
                 index += 1
             }
 
-            validate(command, x, y, x2, y2, text, keyevent, provider, packageName, activityName, resourceId, mode, tolerance, intervalMs, limit, atomicWait, id, entryPath, enabled, state, type)
+            validate(command, x, y, x2, y2, text, keyevent, provider, packageName, activityName, resourceId, mode, tolerance, intervalMs, limit, atomicWait, id, entryPath, localPath, remoteDir, entryRelative, enabled, state, type)
             return ServerOptions(
-                command, serial, x, y, x2, y2, text, keyevent, provider, packageName, activityName, resourceId, indexValue, timeoutMs, durationMs, intervalMs, limit, rounds, mode, tolerance, atomicWait, id, entryPath, engine, enabled, state, detail, type, capabilityMetadata
+                command, serial, x, y, x2, y2, text, keyevent, provider, packageName, activityName, resourceId, indexValue, timeoutMs, durationMs, intervalMs, limit, rounds, mode, tolerance, atomicWait, id, entryPath, localPath, remoteDir, entryRelative, engine, enabled, state, detail, type, capabilityMetadata
             )
         }
 
@@ -389,6 +428,9 @@ data class ServerOptions(
             atomicWait: String?,
             id: String?,
             entryPath: String?,
+            localPath: String?,
+            remoteDir: String?,
+            entryRelative: String?,
             enabled: Boolean?,
             state: String?,
             type: String?,
@@ -464,16 +506,54 @@ data class ServerOptions(
                     require(limit == null || limit > 0) { "stream_recent --limit must be > 0" }
                 }
 
+                Command.SCRIPT_STATUS -> {
+                    require(!id.isNullOrEmpty()) { "script_status requires --id" }
+                }
+
                 Command.SCRIPT_REGISTER -> {
                     require(!id.isNullOrEmpty()) { "script_register requires --id" }
                     require(!entryPath.isNullOrEmpty()) { "script_register requires --entry-path" }
                 }
 
+                Command.SCRIPT_UPLOAD -> {
+                    require(!localPath.isNullOrEmpty()) { "script_upload requires --local-path" }
+                    require(remoteDir == null || remoteDir.startsWith("/")) {
+                        "script_upload --remote-dir must be an absolute device path"
+                    }
+                    require(entryRelative == null || !entryRelative.startsWith("/")) {
+                        "script_upload --entry-relative must be relative inside the uploaded directory"
+                    }
+                }
+
+                Command.SCRIPT_LOAD,
+                Command.SCRIPT_START,
+                Command.SCRIPT_CANCEL,
+                Command.SCRIPT_DISPOSE,
+                -> {
+                    require(!id.isNullOrEmpty()) { "${command.name.lowercase()} requires --id" }
+                }
+
                 Command.SCRIPT_UPDATE -> {
                     require(!id.isNullOrEmpty()) { "script_update requires --id" }
                     require(!state.isNullOrEmpty()) { "script_update requires --state" }
-                    require(state in setOf("registered", "loaded", "initialized", "running", "cancelled", "disposed", "failed")) {
-                        "script_update --state must be one of: registered, loaded, initialized, running, cancelled, disposed, failed"
+                    require(
+                        state in setOf(
+                            "registered",
+                            "loading",
+                            "loaded",
+                            "initializing",
+                            "initialized",
+                            "starting",
+                            "running",
+                            "completed",
+                            "cancelling",
+                            "cancelled",
+                            "disposing",
+                            "disposed",
+                            "failed",
+                        )
+                    ) {
+                        "script_update --state must be one of: registered, loading, loaded, initializing, initialized, starting, running, completed, cancelling, cancelled, disposing, disposed, failed"
                     }
                 }
 

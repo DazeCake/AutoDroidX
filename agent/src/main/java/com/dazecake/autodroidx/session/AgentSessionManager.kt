@@ -2,6 +2,7 @@ package com.dazecake.autodroidx.session
 
 import com.dazecake.autodroidx.runner.AgentRunner
 import com.dazecake.autodroidx.runtime.AgentJsonProtocol
+import com.dazecake.autodroidx.script.NativeLuaScriptEngineBridge
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -56,15 +57,40 @@ internal class AgentSessionManager(
                     },
                 )
             )
+            "script_status" -> SessionHandleResult(
+                response = scriptManager.status(
+                    scriptId = payload.requireString("id"),
+                ).toSessionResponse("script_status")
+            )
             "script_register" -> SessionHandleResult(
                 response = scriptManager.register(
                     definition = SessionScriptDefinition(
                         id = payload.requireString("id"),
                         entryPath = payload.requireString("entryPath"),
-                        engine = payload.optionalString("engine") ?: "scriptx",
+                        engine = payload.optionalString("engine") ?: NativeLuaScriptEngineBridge.LUA_ENGINE,
                         autoStart = payload.optionalBoolean("autoStart") ?: false,
                     )
                 ).toSessionResponse("script_register")
+            )
+            "script_load" -> SessionHandleResult(
+                response = scriptManager.load(
+                    scriptId = payload.requireString("id"),
+                ).toSessionResponse("script_load")
+            )
+            "script_start" -> SessionHandleResult(
+                response = scriptManager.start(
+                    scriptId = payload.requireString("id"),
+                ).toSessionResponse("script_start")
+            )
+            "script_cancel" -> SessionHandleResult(
+                response = scriptManager.cancel(
+                    scriptId = payload.requireString("id"),
+                ).toSessionResponse("script_cancel")
+            )
+            "script_dispose" -> SessionHandleResult(
+                response = scriptManager.dispose(
+                    scriptId = payload.requireString("id"),
+                ).toSessionResponse("script_dispose")
             )
             "script_update" -> SessionHandleResult(
                 response = scriptManager.updateState(
@@ -130,7 +156,7 @@ data class SessionRuntimeState(
 data class SessionScriptDefinition(
     val id: String,
     val entryPath: String,
-    val engine: String = "scriptx",
+    val engine: String = NativeLuaScriptEngineBridge.LUA_ENGINE,
     val autoStart: Boolean = false,
 )
 
@@ -161,6 +187,11 @@ data class SessionPluginRecord(
 
 interface ScriptManager {
     fun register(definition: SessionScriptDefinition): SessionScriptRecord
+    fun status(scriptId: String): SessionScriptRecord
+    fun load(scriptId: String): SessionScriptRecord
+    fun start(scriptId: String): SessionScriptRecord
+    fun cancel(scriptId: String): SessionScriptRecord
+    fun dispose(scriptId: String): SessionScriptRecord
     fun updateState(scriptId: String, state: String, detail: String? = null): SessionScriptRecord
     fun snapshot(): List<SessionScriptRecord>
     fun runtimeStates(): List<SessionRuntimeState>
@@ -177,6 +208,21 @@ interface PluginManager {
 
 data object NoopScriptManager : ScriptManager {
     override fun register(definition: SessionScriptDefinition): SessionScriptRecord =
+        error("Script manager is unavailable.")
+
+    override fun status(scriptId: String): SessionScriptRecord =
+        error("Script manager is unavailable.")
+
+    override fun load(scriptId: String): SessionScriptRecord =
+        error("Script manager is unavailable.")
+
+    override fun start(scriptId: String): SessionScriptRecord =
+        error("Script manager is unavailable.")
+
+    override fun cancel(scriptId: String): SessionScriptRecord =
+        error("Script manager is unavailable.")
+
+    override fun dispose(scriptId: String): SessionScriptRecord =
         error("Script manager is unavailable.")
 
     override fun updateState(scriptId: String, state: String, detail: String?): SessionScriptRecord =

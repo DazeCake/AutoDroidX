@@ -197,8 +197,18 @@ Introduce dynamic execution and extensibility without breaking architecture boun
 
 ### Scope
 
-- run scripts through `ScriptX`
-- provide controlled script API facades
+- run scripts through `ScriptX + Lua backend`
+- establish a script execution model based on `Kotlin control plane + native Lua host + controlled API facades`
+- add formal script lifecycle commands:
+  - `script_load`
+  - `script_start`
+  - `script_cancel`
+  - `script_dispose`
+- export the script-visible capability surface through `ApiRegistry`
+- deliver the first script-facing domains:
+  - `adx.operation`
+  - `adx.vision`
+  - `adx.system`
 - establish the plugin system:
   - API extension
   - runtime/provider extension
@@ -207,12 +217,16 @@ Introduce dynamic execution and extensibility without breaking architecture boun
 ### Deliverables
 
 - formal `script_manager` runtime
+- `ScriptEngineBridge` JNI layer and native Lua host
+- Lua sample scripts and controlled facade adapters
 - plugin registration and lifecycle system
 - sample scripts and sample plugins
 
 ### Acceptance Criteria
 
-- scripts can call controlled APIs
+- Lua scripts can call controlled APIs
+- script lifecycle is controlled through formal commands instead of only manual state mutation
+- ScriptX backend details remain isolated inside the native bridge
 - plugins can register through explicit extension points
 - scripts and plugins cannot bypass APIs and access low-level internals directly
 

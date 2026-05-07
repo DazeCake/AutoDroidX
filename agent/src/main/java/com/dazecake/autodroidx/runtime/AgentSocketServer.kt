@@ -31,6 +31,7 @@ import com.dazecake.autodroidx.runtime.vision.stream.SnapshotBridgeStreamFrameSo
 import com.dazecake.autodroidx.runtime.vision.stream.StreamFrameSourcePipeline
 import com.dazecake.autodroidx.runtime.vision.stream.StreamSessionRuntime
 import com.dazecake.autodroidx.script.DefaultScriptManager
+import com.dazecake.autodroidx.script.NativeLuaScriptEngineBridge
 import com.dazecake.autodroidx.session.AgentSessionManager
 import com.dazecake.autodroidx.utils.Log
 import java.net.InetAddress
@@ -113,8 +114,11 @@ class AgentSocketServer(
             streamSessionRuntime = StreamSessionRuntime(streamPipeline),
             atomicVisionRuntime = atomicVisionRuntime,
         )
-        val scriptManager = DefaultScriptManager()
         val apiRegistry = DefaultApiRegistry()
+        val scriptManager = DefaultScriptManager(
+            engineBridge = NativeLuaScriptEngineBridge(),
+            apiRegistry = apiRegistry,
+        )
         val pluginManager = DefaultPluginManager(
             apiRegistry = apiRegistry,
             runtimeMetadata = metadata,

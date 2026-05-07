@@ -193,8 +193,18 @@
 
 ### 范围
 
-- 使用 `ScriptX` 运行脚本
-- 建立脚本受控 API facade
+- 使用 `ScriptX + Lua backend` 运行脚本
+- 建立 `Kotlin 控制面 + Native Lua 宿主 + 受控 API facade` 的脚本执行模型
+- 建立脚本运行时服务与生命周期命令：
+  - `script_load`
+  - `script_start`
+  - `script_cancel`
+  - `script_dispose`
+- 基于 `ApiRegistry` 导出脚本可见能力面
+- 首批落地：
+  - `adx.operation`
+  - `adx.vision`
+  - `adx.system`
 - 建立插件系统：
   - API extension
   - runtime/provider extension
@@ -203,12 +213,16 @@
 ### 交付物
 
 - `script_manager` 正式运行时
+- `ScriptEngineBridge` JNI 层与 Native Lua 宿主
+- Lua 样例脚本与受控 facade 适配器
 - 插件注册和生命周期系统
 - 样例脚本与样例插件
 
 ### 验收标准
 
-- 脚本可调用受控 API
+- Lua 脚本可调用受控 API
+- 脚本生命周期可通过正式命令控制，而不是仅靠手工状态更新
+- ScriptX backend 细节被限制在 native bridge 内，不泄漏到控制面
 - 插件可通过扩展点注册
 - 脚本和插件不能直接绕过 API 访问底层实现
 

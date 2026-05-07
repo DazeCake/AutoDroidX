@@ -274,6 +274,12 @@ data class ScriptListResponse(
     val scripts: List<ScriptRecordResponse>,
 )
 
+data class ScriptStatusResponse(
+    val protocolVersion: ProtocolVersion,
+    val serial: String,
+    val script: ScriptRecordResponse,
+)
+
 data class PluginRecordResponse(
     val id: String,
     val type: String,

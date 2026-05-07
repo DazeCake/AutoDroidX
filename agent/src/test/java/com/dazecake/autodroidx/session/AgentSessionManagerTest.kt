@@ -107,8 +107,38 @@ class AgentSessionManagerTest {
             "script_register",
             buildJsonObject {
                 put("id", "alpha")
-                put("entryPath", "/scripts/alpha.js")
+                put("entryPath", "/scripts/alpha.lua")
                 put("autoStart", true)
+            },
+        )
+        val loadResult = manager.handle(
+            "script_load",
+            buildJsonObject {
+                put("id", "alpha")
+            },
+        )
+        val startResult = manager.handle(
+            "script_start",
+            buildJsonObject {
+                put("id", "alpha")
+            },
+        )
+        val cancelResult = manager.handle(
+            "script_cancel",
+            buildJsonObject {
+                put("id", "alpha")
+            },
+        )
+        val disposeResult = manager.handle(
+            "script_dispose",
+            buildJsonObject {
+                put("id", "alpha")
+            },
+        )
+        val statusResult = manager.handle(
+            "script_status",
+            buildJsonObject {
+                put("id", "alpha")
             },
         )
         val listResult = manager.handle("script_list", JsonObject(emptyMap()))
@@ -122,6 +152,11 @@ class AgentSessionManagerTest {
         )
 
         assertTrue(registerResult.response.contains("\"command\":\"script_register\""))
+        assertTrue(loadResult.response.contains("\"command\":\"script_load\""))
+        assertTrue(startResult.response.contains("\"command\":\"script_start\""))
+        assertTrue(cancelResult.response.contains("\"command\":\"script_cancel\""))
+        assertTrue(disposeResult.response.contains("\"command\":\"script_dispose\""))
+        assertTrue(statusResult.response.contains("\"command\":\"script_status\""))
         assertTrue(listResult.response.contains("\"command\":\"script_list\""))
         assertTrue(listResult.response.contains("\"scripts\""))
         assertTrue(updateResult.response.contains("\"state\":\"running\""))
@@ -423,6 +458,37 @@ private class FakeScriptManager : ScriptManager {
             detail = null,
             updatedAtEpochMs = 1L,
         ).also { records[definition.id] = it }
+
+    override fun status(scriptId: String): SessionScriptRecord =
+        records.getValue(scriptId)
+
+    override fun load(scriptId: String): SessionScriptRecord =
+        records.getValue(scriptId).copy(
+            state = "loaded",
+            detail = "loaded",
+            updatedAtEpochMs = 2L,
+        ).also { records[scriptId] = it }
+
+    override fun start(scriptId: String): SessionScriptRecord =
+        records.getValue(scriptId).copy(
+            state = "running",
+            detail = "started",
+            updatedAtEpochMs = 3L,
+        ).also { records[scriptId] = it }
+
+    override fun cancel(scriptId: String): SessionScriptRecord =
+        records.getValue(scriptId).copy(
+            state = "cancelled",
+            detail = "cancelled",
+            updatedAtEpochMs = 4L,
+        ).also { records[scriptId] = it }
+
+    override fun dispose(scriptId: String): SessionScriptRecord =
+        records.getValue(scriptId).copy(
+            state = "disposed",
+            detail = "disposed",
+            updatedAtEpochMs = 5L,
+        ).also { records[scriptId] = it }
 
     override fun updateState(scriptId: String, state: String, detail: String?): SessionScriptRecord =
         records.getValue(scriptId).copy(

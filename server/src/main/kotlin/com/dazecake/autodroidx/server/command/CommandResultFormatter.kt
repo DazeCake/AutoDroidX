@@ -231,6 +231,33 @@ object CommandResultFormatter {
             }
         }
 
+        is ScriptStatusResult -> buildString {
+            val response = result.response
+            val script = response.script
+            appendLine("script_status:")
+            appendLine("  protocol=${response.protocolVersion}")
+            appendLine("  serial=${response.serial}")
+            appendLine("  id=${script.id}")
+            appendLine("  state=${script.state}")
+            appendLine("  engine=${script.engine}")
+            appendLine("  autoStart=${script.autoStart}")
+            appendLine("  entryPath=${script.entryPath}")
+            appendLine("  detail=${script.detail.orEmpty()}")
+            appendLine("  updatedAtEpochMs=${script.updatedAtEpochMs}")
+        }
+
+        is ScriptUploadResult -> buildString {
+            val response = result.response
+            appendLine("script_upload:")
+            appendLine("  serial=${response.serial}")
+            appendLine("  localPath=${response.localPath}")
+            appendLine("  remoteDir=${response.remoteDir}")
+            appendLine("  remotePath=${response.remotePath}")
+            appendLine("  remoteEntryPath=${response.remoteEntryPath}")
+            appendLine("  pushedType=${response.pushedType}")
+            appendLine("  entryRelative=${response.entryRelative.orEmpty()}")
+        }
+
         is PluginListResult -> buildString {
             val response = result.response
             appendLine("plugin_list:")
